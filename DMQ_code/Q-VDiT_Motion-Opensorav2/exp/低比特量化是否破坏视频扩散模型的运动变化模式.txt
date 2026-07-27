@@ -1,0 +1,832 @@
+# 第一阶段观察实验：低比特量化是否破坏视频扩散模型的运动变化模式
+
+## 1. 实验目标
+
+本阶段不进行训练，只做观察和诊断。
+
+核心问题：
+
+> 在视频扩散模型量化后，除了普通输出误差和 Q-VDiT 式帧间相似性误差之外，是否还存在相邻帧运动变化模式的破坏？
+
+具体要验证：
+
+1. W4 / W3 低比特量化是否显著增大相邻帧噪声预测变化误差；
+2. W4 / W3 低比特量化是否显著增大中间特征的相邻帧变化误差；
+3. W4 / W3 低比特量化是否破坏中间特征中的 motion pattern；
+4. Q-VDiT 式帧间相似性误差和 motion-pattern 误差是否不是同一个问题；
+5. motion-pattern 误差是否和最终视频的 Motion Smoothness / flickering / Subject Consistency 更相关。
+
+---
+
+## 2. 实验核心假设
+
+Q-VDiT 的 TMD 主要维护帧间相似性分布，即：
+
+\[
+R(F_f)
+\]
+
+其中 \(F_f\) 表示第 \(f\) 帧的特征。
+
+但视频运动一致性不只取决于“第 \(i\) 帧和第 \(j\) 帧是否相似”，还取决于相邻帧之间的变化模式：
+
+\[
+R(F_{f+1}-F_f)
+\]
+
+因此，本阶段重点验证：
+
+> 低比特量化是否会破坏相邻帧变化形成的 motion pattern，而这种破坏是否无法被普通帧间相似性指标完全反映。
+
+---
+
+## 5. 对比模型设置
+
+第一阶段至少比较以下 3 个版本：
+
+1. FP model
+2. W8 quantized model
+3. W4 quantized model
+
+如果条件允许，可以额外加入：
+
+4. W3 quantized model
+5. W4 + output MSE calibration
+6. W4 + Q-VDiT-like TMD calibration
+
+最小可行对比是：
+
+```text
+FP vs W8 vs W4
+```
+
+这一阶段的重点不是证明方法有效，而是先观察：
+
+> 随着 bit 数降低，普通输出误差、帧间相似性误差、相邻帧变化误差和 motion-pattern 误差是否呈现不同变化趋势。
+
+---
+
+## 6. 保存内容
+
+对每个 prompt、每个 seed、每个 bit setting，保存以下内容。
+
+---
+
+### 6.1 噪声预测输出
+
+保存 FP 模型和量化模型在相同 denoising step 下的噪声预测：
+
+\[
+\epsilon_t^{fp}
+\]
+
+\[
+\epsilon_t^q
+\]
+
+其中：
+
+- \(\epsilon_t^{fp}\)：FP 模型在扩散时间步 \(t\) 的噪声预测；
+- \(\epsilon_t^q\)：量化模型在扩散时间步 \(t\) 的噪声预测。
+
+建议保存 9 个 denoising step：
+
+```text
+step_indices = [5, 10, 15, 25, 30, 35, 40, 45, 49]
+```
+
+也可以按 early / middle / late 分组：
+
+```text
+Early steps: 3 个
+Middle steps: 3 个
+Late steps: 3 个
+```
+
+保存噪声预测的目的是计算：
+
+\[
+E_{\epsilon}
+\]
+
+和：
+
+\[
+E_{\Delta \epsilon}
+\]
+
+也就是普通输出误差和相邻帧噪声预测变化误差。
+
+---
+
+### 6.2 中间层特征
+
+选择 3 到 5 个 DiT block 保存 hidden feature。
+
+建议选择：
+
+```text
+early block: 1 个
+middle block: 1-2 个
+late block: 1 个
+temporal attention 前后特征: 如果容易 hook，也可以保存
+```
+
+记为：
+
+\[
+F_{l,t}^{fp}
+\]
+
+\[
+F_{l,t}^{q}
+\]
+
+其中：
+
+- \(l\)：DiT block index；
+- \(t\)：denoising step；
+- \(f\)：video frame index；
+- \(n\)：spatial token index。
+
+建议统一整理为：
+
+\[
+F_l \in \mathbb{R}^{B \times T \times N \times C}
+\]
+
+其中：
+
+- \(B\)：batch size；
+- \(T\)：video frames；
+- \(N\)：spatial tokens；
+- \(C\)：hidden dimension。
+
+保存中间特征的目的是计算：
+
+\[
+E_{\text{rel}}
+\]
+
+\[
+E_{\Delta F}
+\]
+
+\[
+E_{\text{motion}}
+\]
+
+也就是 Q-VDiT-like 帧间相似性误差、中间特征相邻帧变化误差和 motion-pattern 误差。
+
+---
+
+### 6.3 Scheduler update 后的 latent
+
+可选但建议保存：
+
+\[
+X_{t-1}^{fp}
+\]
+
+\[
+X_{t-1}^{q}
+\]
+
+其中：
+
+- \(X_{t-1}^{fp}\)：FP 模型经过 scheduler update 后的下一步 latent；
+- \(X_{t-1}^{q}\)：量化模型经过 scheduler update 后的下一步 latent。
+
+作用：
+
+> 判断输出层的运动变化误差是否真的传递到了下一步采样状态中。
+
+如果保存了 scheduler update 后的 latent，可以额外计算：
+
+\[
+E_{\Delta X}
+=
+\frac{
+\|D_FX_{t-1}^q-D_FX_{t-1}^{fp}\|_2^2
+}{
+\|D_FX_{t-1}^{fp}\|_2^2+\delta
+}
+\]
+
+这个指标可以帮助判断：
+
+> 量化导致的相邻帧变化误差是否经过采样公式传播到了 latent trajectory。
+
+---
+
+## 7. 诊断指标
+
+本阶段计算以下 5 类指标。
+
+---
+
+### 7.1 普通输出误差
+
+衡量量化模型的普通输出偏差：
+
+\[
+E_{\epsilon}
+=
+\frac{
+\|\epsilon_t^q-\epsilon_t^{fp}\|_2^2
+}{
+\|\epsilon_t^{fp}\|_2^2+\delta
+}
+\]
+
+其中 \(\delta\) 是一个很小的常数，例如：
+
+\[
+\delta = 10^{-8}
+\]
+
+作用：
+
+> 衡量普通量化输出误差。这是最基础的量化误差指标。
+
+这个指标回答的问题是：
+
+> 量化模型的噪声预测整体上偏离 FP 模型多少？
+
+但是它不能区分：
+
+- 每一帧都一起偏；
+- 相邻帧之间来回跳；
+- 局部运动主体出错；
+- 大面积背景主导误差。
+
+所以它只是基础对照指标。
+
+---
+
+### 7.2 Q-VDiT-like 帧间相似性误差
+
+先对每一帧特征做 spatial token pooling：
+
+\[
+z_{l,t,f}
+=
+\frac{1}{N}
+\sum_{n=1}^{N}
+F_{l,t,f,n}
+\]
+
+然后计算帧间相似性矩阵：
+
+\[
+R_{ij}
+=
+\cos(z_i,z_j)
+\]
+
+分别得到：
+
+\[
+R^{fp}
+\]
+
+\[
+R^q
+\]
+
+计算 Frobenius 误差：
+
+\[
+E_{\text{rel}}
+=
+\|R^q-R^{fp}\|_F
+\]
+
+也可以计算 KL 版本：
+
+\[
+E_{\text{rel-KL}}
+=
+KL
+(
+\text{softmax}(R^{fp})
+\|
+\text{softmax}(R^q)
+)
+\]
+
+作用：
+
+> 衡量 Q-VDiT 式帧间相似性分布是否被量化破坏。
+
+这是 motion-pattern 指标的对照组。
+
+这个指标回答的问题是：
+
+> 量化模型是否保持了 FP 模型的帧间相似性结构？
+
+但是它不直接回答：
+
+> 相邻帧之间的变化方式是否保持？
+> 运动主体的局部变化是否保持？
+> 中间特征中的 motion pattern 是否保持？
+
+---
+
+### 7.3 相邻帧噪声预测变化误差
+
+计算 FP 和量化模型的相邻帧噪声预测变化：
+
+\[
+\Delta \epsilon_{t,f}^{fp}
+=
+\epsilon_{t,f+1}^{fp}
+-
+\epsilon_{t,f}^{fp}
+\]
+
+\[
+\Delta \epsilon_{t,f}^{q}
+=
+\epsilon_{t,f+1}^{q}
+-
+\epsilon_{t,f}^{q}
+\]
+
+定义：
+
+\[
+E_{\Delta \epsilon}
+=
+\frac{
+\|D_F\epsilon_t^q-D_F\epsilon_t^{fp}\|_2^2
+}{
+\|D_F\epsilon_t^{fp}\|_2^2+\delta
+}
+\]
+
+其中 \(D_F\) 表示视频帧方向差分。
+
+作用：
+
+> 衡量量化是否破坏相邻帧的去噪方向变化。
+
+这个指标对应 SmoothVideo 中相邻帧 noise prediction 平滑性的启发。
+
+它回答的问题是：
+
+> FP 模型从第 \(f\) 帧到第 \(f+1\) 帧的噪声预测变化，在量化模型里是否被保持？
+
+相比普通输出误差：
+
+\[
+E_{\epsilon}
+\]
+
+这个指标更关注时间方向上的变化，而不是只看每一帧的绝对误差。
+
+---
+
+### 7.4 中间特征相邻帧变化误差
+
+对第 \(l\) 层特征计算相邻帧变化：
+
+\[
+\Delta F_{l,t,f}^{fp}
+=
+F_{l,t,f+1}^{fp}
+-
+F_{l,t,f}^{fp}
+\]
+
+\[
+\Delta F_{l,t,f}^{q}
+=
+F_{l,t,f+1}^{q}
+-
+F_{l,t,f}^{q}
+\]
+
+定义：
+
+\[
+E_{\Delta F}(l,t)
+=
+\frac{
+\|D_FF_{l,t}^q-D_FF_{l,t}^{fp}\|_2^2
+}{
+\|D_FF_{l,t}^{fp}\|_2^2+\delta
+}
+\]
+
+作用：
+
+> 衡量量化是否破坏 DiT 内部特征的相邻帧变化。
+
+这个指标可以定位：
+
+- 哪些 DiT block 对运动变化更敏感；
+- 哪些 denoising step 更容易出现运动变化误差；
+- W4 是否比 W8 更明显破坏内部运动表示。
+
+它回答的问题是：
+
+> 量化是否在模型内部破坏了“第 \(f\) 帧到第 \(f+1\) 帧发生了什么变化”的表示？
+
+---
+
+### 7.5 中间特征 motion-pattern 误差
+
+这是本阶段最关键的指标。
+
+先定义相邻帧变化特征：
+
+\[
+V_{l,t,f}^{fp}
+=
+F_{l,t,f+1}^{fp}
+-
+F_{l,t,f}^{fp}
+\]
+
+\[
+V_{l,t,f}^{q}
+=
+F_{l,t,f+1}^{q}
+-
+F_{l,t,f}^{q}
+\]
+
+然后计算变化特征之间的相关矩阵：
+
+\[
+M^{fp}_{ij}
+=
+\cos(V_i^{fp},V_j^{fp})
+\]
+
+\[
+M^q_{ij}
+=
+\cos(V_i^q,V_j^q)
+\]
+
+定义 motion-pattern 误差：
+
+\[
+E_{\text{motion}}
+=
+\|M^q-M^{fp}\|_F
+\]
+
+也可以计算 KL 版本：
+
+\[
+E_{\text{motion-KL}}
+=
+KL
+(
+\text{softmax}(M^{fp})
+\|
+\text{softmax}(M^q)
+)
+\]
+
+作用：
+
+> 衡量量化是否破坏相邻帧变化形成的 motion pattern。
+
+这是区别于 Q-VDiT 式帧间相似性分布的核心指标。
+
+它回答的问题是：
+
+> 量化模型是否保持了 FP 模型内部“运动变化之间的组织关系”？
+
+也就是说，它不是看：
+
+\[
+R(F_f)
+\]
+
+而是看：
+
+\[
+R(F_{f+1}-F_f)
+\]
+
+这正是本实验想要验证的核心差异。
+
+---
+
+## 8. 可选增强指标：跨帧 token correspondence 误差
+
+如果固定位置差分 \(F_{f+1,n}-F_{f,n}\) 不够稳定，可以加入 TokenFlow 式跨帧对应关系指标。
+
+对相邻帧计算 token correspondence matrix：
+
+\[
+C_f(n,m)
+=
+\cos(F_{f,n},F_{f+1,m})
+\]
+
+分别得到：
+
+\[
+C_f^{fp}
+\]
+
+\[
+C_f^q
+\]
+
+计算：
+
+\[
+E_{\text{corr}}
+=
+\|C_f^q-C_f^{fp}\|_F
+\]
+
+作用：
+
+> 衡量量化是否破坏 diffusion feature space 中的跨帧 token 对应关系。
+
+这个指标比固定空间位置差分更适合：
+
+- 大位移运动；
+- 相机运动；
+- 主体从一个空间位置移动到另一个空间位置；
+- 局部物体跨帧对应关系明显的场景。
+
+如果发现 \(E_{\Delta F}\) 对大位移运动不敏感，可以优先检查 \(E_{\text{corr}}\)。
+
+---
+
+## 9. 结果记录格式
+
+建议每个实验保存一个 CSV，字段如下：
+
+```csv
+prompt_id,prompt_text,motion_group,seed,bit,denoising_step,layer_id,E_epsilon,E_rel,E_rel_KL,E_delta_epsilon,E_delta_F,E_motion,E_motion_KL,E_corr
+```
+
+示例：
+
+```csv
+prompt_id,motion_group,seed,bit,step,layer,E_epsilon,E_rel,E_delta_epsilon,E_delta_F,E_motion
+001,low,0,W4,25,12,0.031,0.018,0.044,0.052,0.071
+002,high,0,W4,25,12,0.045,0.022,0.089,0.115,0.162
+```
+
+其中：
+
+- `prompt_id`：prompt 编号；
+- `prompt_text`：原始 prompt；
+- `motion_group`：low / medium / high；
+- `seed`：随机种子；
+- `bit`：FP / W8 / W4 / W3；
+- `denoising_step`：保存的采样步；
+- `layer_id`：保存的 DiT block；
+- `E_epsilon`：普通输出误差；
+- `E_rel`：帧间相似性误差；
+- `E_rel_KL`：帧间相似性 KL 误差；
+- `E_delta_epsilon`：相邻帧噪声预测变化误差；
+- `E_delta_F`：中间特征相邻帧变化误差；
+- `E_motion`：motion-pattern 误差；
+- `E_motion_KL`：motion-pattern KL 误差；
+- `E_corr`：跨帧 token correspondence 误差。
+
+---
+
+## 10. 必画图表
+
+### 10.1 不同 bit 下各指标变化
+
+比较：
+
+```text
+FP / W8 / W4 / W3
+```
+
+画以下指标：
+
+```text
+E_epsilon
+E_rel
+E_delta_epsilon
+E_delta_F
+E_motion
+```
+
+预期现象：
+
+```text
+W4 > W8
+W3 > W4
+```
+
+如果 \(E_{\text{motion}}\) 随 bit 降低明显升高，说明低比特量化确实破坏 motion pattern。
+
+---
+
+### 10.2 低运动 vs 中运动 vs 高运动
+
+分别统计三组 prompt：
+
+```text
+low-motion
+medium-motion
+high-motion
+```
+
+比较：
+
+```text
+E_rel
+E_delta_epsilon
+E_delta_F
+E_motion
+```
+
+预期现象：
+
+```text
+高运动 prompt 的 E_motion 更高。
+E_motion 对运动强度更敏感。
+E_rel 不一定能完全反映这个趋势。
+```
+
+这里要注意：
+
+> 不是说方法只应该改善高运动场景，而是高运动场景更容易暴露 motion-pattern 退化问题。
+
+---
+
+### 10.3 E_rel 和 E_motion 的散点图
+
+横轴：
+
+\[
+E_{\text{rel}}
+\]
+
+纵轴：
+
+\[
+E_{\text{motion}}
+\]
+
+目的：
+
+> 证明帧间相似性误差和 motion-pattern 误差不是完全等价的。
+
+希望观察到：
+
+```text
+有些样本 E_rel 不高，但 E_motion 较高。
+或者二者相关性不是特别强。
+```
+
+这一步非常关键，因为它直接支撑你的问题定义：
+
+> Q-VDiT 式帧间相似性分布不能完全覆盖 motion-pattern 退化。
+
+---
+
+### 10.4 不同层和不同 denoising step 的 E_motion 热力图
+
+横轴：
+
+```text
+denoising step
+```
+
+纵轴：
+
+```text
+DiT block index
+```
+
+颜色：
+
+\[
+E_{\text{motion}}(l,t)
+\]
+
+目的：
+
+> 找出哪些层、哪些扩散时间步最容易破坏 motion pattern。
+
+这个结果后面可以指导：
+
+1. 哪些层加 LoRA 补偿；
+2. 哪些时间步需要更强 motion loss；
+3. 哪些 block 需要保留高精度。
+
+
+
+
+---
+
+## 11. 第一阶段要得出的结论
+
+第一阶段不是为了证明方法有效，而是为了回答下面几个问题。
+
+---
+
+### 11.1 低比特量化是否破坏 motion pattern？
+
+判断标准：
+
+```text
+W4 的 E_motion 明显高于 W8。
+W3 的 E_motion 进一步升高。
+```
+
+如果成立，说明 motion pattern 退化是真问题。
+
+---
+
+### 11.2 motion pattern 误差是否不同于 Q-VDiT 式帧间相似性误差？
+
+判断标准：
+
+```text
+E_motion 和 E_rel 不是完全强相关。
+存在 E_rel 较低但 E_motion 较高的样本。
+```
+
+如果成立，说明你的问题不是 Q-VDiT TMD 的简单重复。
+
+---
+
+### 11.3 motion pattern 误差是否在高运动视频中更明显？
+
+判断标准：
+
+```text
+high-motion prompt 的 E_motion > low-motion prompt 的 E_motion。
+```
+
+如果成立，说明这个问题和运动变化确实相关。
+
+注意：
+
+> 这不表示方法只适合高运动视频，而是说明高运动视频更容易暴露 motion-pattern 退化。
+
+---
+
+
+---
+
+### 11.5 Q-VDiT-like TMD 是否不能充分降低 motion-pattern 误差？
+
+如果实现了 Q-VDiT-like TMD baseline，需要比较：
+
+```text
+W4 baseline
+W4 + TMD-like
+```
+
+观察：
+
+```text
+E_rel 是否下降
+E_motion 是否仍然较高
+```
+
+理想现象：
+
+```text
+TMD-like 可以明显降低 E_rel，
+但 E_motion 下降不充分。
+```
+
+如果成立，说明：
+
+> 帧间相似性对齐和 motion-pattern 对齐是互补的。
+
+---
+
+## 12. 第一阶段最小可行版本
+
+如果时间有限，先做最小版本：
+
+```text
+Prompts: 当前 10 个
+Seeds: 1
+Bits: FP, W8, W4
+Denoising steps saved: 9 个
+Layers saved: 3 个
+Metrics: E_epsilon, E_rel, E_delta_epsilon, E_delta_F, E_motion
+```
+
+最小版本只需要回答：
+
+```text
+1. W4 是否让 E_motion 变大？
+2. E_motion 是否和 E_rel 不完全一致？
+3. 高运动 prompt 的 E_motion 是否更明显？
+```
+

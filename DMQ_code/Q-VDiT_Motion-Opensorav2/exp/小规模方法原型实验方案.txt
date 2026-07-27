@@ -1,0 +1,123 @@
+# 小规模方法原型实验方案
+
+## 1. 实验目标
+
+本阶段的目标不是直接提出最终论文方法，而是先验证下面这个核心问题：
+
+> 在 Q-VDiT-like 帧间相似性对齐已经能够明显降低 \(E_{\text{rel}}\) 的情况下，加入 motion-pattern 约束后，是否还能进一步降低 \(E_{\text{motion}}\)？
+
+如果答案是肯定的，那么可以说明：
+
+1. \(E_{\text{rel}}\) 和 \(E_{\text{motion}}\) 不是同一个问题；
+2. Q-VDiT-like relation alignment 和 motion-pattern alignment 是互补的；
+3. 后续继续设计更强的 motion-sensitive quantization compensation 是有意义的。
+
+---
+
+## 2. 实验核心假设
+
+当前已有观察结果表明：
+
+1. \(E_{\text{rel}}\) 和 \(E_{\text{motion}}\) 相关性较低；
+2. QVDIT_W4A6 可以显著降低 \(E_{\text{rel}}\)；
+3. 但 QVDIT_W4A6 只能小幅降低 \(E_{\text{motion}}\)；
+4. 存在大量 “\(E_{\text{rel}}\) 改善，但 \(E_{\text{motion}}\) 仍然较高” 的样本。
+
+因此本阶段要验证的假设是：
+
+> 单纯的帧间相似性关系对齐不足以修复低比特量化导致的 motion-pattern drift；显式加入 motion-pattern loss 后，\(E_{\text{motion}}\) 应该能够进一步下降。
+
+---
+
+## 3. 实验对比方法
+
+本阶段建议比较以下 4 个版本：
+
+1. **BASE_W4A6**
+2. **QVDIT_W4A6**
+3. **MOTION_W4A6**
+4. **QVDIT_MOTION_W4A6**
+
+---
+
+### 3.1 BASE_W4A6(该实验不需要做因为已经做过了，写出来只是为了更好的说明实验流程)
+
+不使用额外的时序关系校准目标，作为基础量化 baseline。
+
+---
+
+### 3.2 QVDIT_W4A6(该实验不需要做因为已经做过了，写出来只是为了更好的说明实验流程)
+
+使用 原本的Q-VDiT算法即可
+
+其作用是：
+
+> 对齐帧间相似性关系，降低 \(E_{\text{rel}}\)。
+
+这个版本已经基本完成，可以直接作为现有 baseline。
+
+---
+
+### 3.3 MOTION_W4A6（这个实验需要做，需要注意lambda应该为多大）
+
+将原本的Q-VDiT算法的loss函数里面的 relation loss替换为motion-pattern loss：
+
+\[
+L = L_{\epsilon} + \lambda_{\text{motion}} L_{\text{motion}}
+\]
+
+其作用是：
+
+> 直接优化 motion-pattern consistency，观察是否能够显著降低 \(E_{\text{motion}}\)。
+
+---
+
+### 3.4 QVDIT_MOTION_W4A6（这个实验需要做，需要注意rel的lambda应该为多大，motion的lambda应该为多大）
+
+在原本的Q-VDiT算法的loss函数里面加入motion loss：
+
+\[
+L = L_{\epsilon} + \lambda_{\text{rel}} L_{\text{rel}} + \lambda_{\text{motion}} L_{\text{motion}}
+\]
+
+其作用是：
+
+> 验证 relation alignment 和 motion-pattern alignment 是否互补。
+
+这是本阶段最关键的实验版本。
+
+---
+
+## 4. 损失函数定义
+
+---
+
+### 4.1 motion-pattern 损失
+
+先定义相邻帧变化特征：
+
+\[
+V_f = F_{f+1} - F_f
+\]
+
+然后构造变化特征之间的相关矩阵：
+
+\[
+M_{ij} = \cos(V_i, V_j)
+\]
+
+定义 motion-pattern loss：
+
+\[
+L_{\text{motion}}
+=
+\|M^q - M^{fp}\|_F^2
+\]
+
+作用：
+
+> 对齐相邻帧变化模式的结构，保持 motion pattern consistency。
+
+这个 loss 对应你当前的 \(E_{\text{motion}}\) 指标。
+
+---

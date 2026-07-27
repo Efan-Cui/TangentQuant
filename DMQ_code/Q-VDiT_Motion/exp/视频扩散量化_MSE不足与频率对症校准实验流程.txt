@@ -1,0 +1,653 @@
+实验流程：证明“只降低整体 MSE 不够，需要对症降低关键频段量化误差”
+================================================================================
+
+一、实验总目标
+--------------------------------------------------------------------------------
+当前已有实验在 OpenSora 1.2、basic W4A8 fake quant、DiT 输出/一步去噪 latent 层面证明了：
+
+1. 量化误差不是频率均匀分布的；
+2. 量化误差随 denoising/sampling step 发生频率迁移；
+3. 早期误差更偏 SLTL，即 Spatial Low + Temporal Low；
+4. 后期误差更偏 SHTH，即 Spatial High + Temporal High；
+5. 高运动 prompt 的总量化误差更强，且时间高频相关误差占比更高；
+6. 高视觉低运动 prompt 更偏 SHTL，即 Spatial High + Temporal Low。
+
+下一阶段实验要证明的核心不是“MSE 完全没用”，而是：
+
+    只降低整体 MSE 不足以保证视频质量；
+    视频量化误差必须按照时空频率类型进行对症降低；
+    对最终视频质量影响更大的频段误差，需要被更有针对性地校准、抑制或补偿。
+
+换句话说，需要证明：
+
+    same / lower total MSE  ≠  better video quality
+
+因为不同频段的同等能量误差，对最终视频的画面质量、运动质量、时序一致性、闪烁程度、身份稳定性等影响不同。
+
+
+二、实验基本设定
+--------------------------------------------------------------------------------
+
+1. 模型范围
+   - Model: OpenSora 1.2
+   - Quantization: 当前 basic W4A8 fake quant
+   - 对比对象:
+       a) FP 模型输出
+       b) W4A8 fake quant 模型输出
+
+2. 分析层级
+   当前实验范围限定在：
+   - DiT 输出；
+   - 一步去噪预测 latent；
+   - x0 / denoising output 层面的局部分析；
+   - 后续扩展到完整采样视频质量验证。
+
+3. 频率分解对象
+   对量化误差进行 3D FFT / 3D frequency decomposition。
+
+   对每个 sampling step t，定义：
+
+       e_t = x0_quant_t - x0_fp_t
+
+   或者：
+
+       e_t = denoise_output_quant_t - denoise_output_fp_t
+
+   然后对 e_t 做 3D FFT，按照空间频率和时间频率划分为四个区域：
+
+       SLTL: Spatial Low  + Temporal Low
+       SHTL: Spatial High + Temporal Low
+       SLTH: Spatial Low  + Temporal High
+       SHTH: Spatial High + Temporal High
+
+4. 四类频段的解释
+   - SLTL:
+       空间低频 + 时间低频。
+       可能对应全局结构、场景布局、主体大轮廓、慢速运动趋势。
+
+   - SHTL:
+       空间高频 + 时间低频。
+       可能对应稳定纹理、边缘、清晰度、人脸/物体局部细节。
+
+   - SLTH:
+       空间低频 + 时间高频。
+       可能对应大范围快速运动、相机快速变化、整体动态变化。
+
+   - SHTH:
+       空间高频 + 时间高频。
+       可能对应局部快速变化、运动边缘、动态纹理、闪烁、抖动、局部时序伪影。
+
+   注意：
+   这些只是频段语义解释。实验中不能直接声称 SHTH 一定导致 flicker / jitter，必须通过后续频段注入、频段抑制和最终质量指标相关性验证。
+
+
+三、需要输出的核心结论
+--------------------------------------------------------------------------------
+
+最终希望证明以下三点：
+
+1. 不同频段误差即使 MSE 能量相同，对最终视频质量的影响也不同。
+   这说明“整体 MSE”不能描述量化误差的破坏类型。
+
+2. 普通 MSE-only 校准可能降低总误差，但未必降低真正有害的频段误差。
+   例如总 MSE 降低了，但 late-step SHTH 误差仍然很强，最终视频仍可能存在 flicker、局部抖动、动态纹理不稳定等问题。
+
+3. 对症降低关键频段误差，比单纯降低整体 MSE 更有效。
+   例如 late denoising 阶段重点对齐或抑制 SHTH 量化残差，可能更有效改善 temporal consistency / motion smoothness / flicker 相关指标。
+
+
+四、实验 1：MSE-matched 频段误差注入实验
+--------------------------------------------------------------------------------
+
+实验动机：
+    证明“相同 MSE 能量的误差，如果位于不同频段，会造成不同的视频质量退化”。
+    这是证明“整体 MSE 不够”的最强实验之一。
+
+实验目的：
+    验证不同频段的量化误差具有不同破坏性。
+    如果四种频段误差被归一化到相同 L2/MSE 能量后，最终视频退化仍然不同，则说明误差的频率位置比单纯误差大小更重要。
+
+实验输入：
+    - 同一 prompt；
+    - 同一 random seed；
+    - FP 模型的某个 sampling step 的 x0_fp_t；
+    - quant 模型的对应 step 的 x0_quant_t；
+    - 当前 step 的 scheduler 状态；
+    - 后续完整采样所需的模型输入。
+
+实验步骤：
+    Step 1. 对每个 prompt、seed、sampling step t，保存：
+        x0_fp_t
+        x0_quant_t
+
+    Step 2. 计算量化误差：
+        e_t = x0_quant_t - x0_fp_t
+
+    Step 3. 对 e_t 做 3D FFT：
+        E_t = FFT3D(e_t)
+
+    Step 4. 构造四个频段 mask：
+        mask_SLTL
+        mask_SHTL
+        mask_SLTH
+        mask_SHTH
+
+    Step 5. 提取四个频段误差：
+        e_SLTL = IFFT3D(E_t * mask_SLTL)
+        e_SHTL = IFFT3D(E_t * mask_SHTL)
+        e_SLTH = IFFT3D(E_t * mask_SLTH)
+        e_SHTH = IFFT3D(E_t * mask_SHTH)
+
+    Step 6. 将四个频段误差归一化到相同能量。
+        例如设定目标能量为原始总误差能量的某个比例，或者设定为四者平均能量：
+
+            target_norm = mean(||e_SLTL||, ||e_SHTL||, ||e_SLTH||, ||e_SHTH||)
+
+        对每个频段误差做：
+
+            e_band_norm = e_band / (||e_band|| + eps) * target_norm
+
+        关键要求：
+            四个注入误差的 L2 norm / MSE 必须相同或近似相同。
+            这样才能证明不是“误差大小”导致差异，而是“频段位置”导致差异。
+
+    Step 7. 分别将归一化后的误差注入 FP 输出：
+        x0_inject_SLTL = x0_fp_t + alpha * e_SLTL_norm
+        x0_inject_SHTL = x0_fp_t + alpha * e_SHTL_norm
+        x0_inject_SLTH = x0_fp_t + alpha * e_SLTH_norm
+        x0_inject_SHTH = x0_fp_t + alpha * e_SHTH_norm
+
+        alpha 可以设置为：
+            0.5、1.0、1.5
+        用来观察扰动强度变化。
+
+    Step 8. 从被注入误差的 step t 继续完整采样到最终视频。
+        必须保证其他条件完全一致：
+            same prompt
+            same seed
+            same scheduler
+            same denoising step
+            same guidance scale
+            same model weights
+
+    Step 9. 对最终视频计算指标：
+        - VBench imaging quality
+        - VBench motion smoothness
+        - VBench temporal flickering / temporal consistency
+        - dynamic degree
+        - LPIPS-FP
+        - FVD-FP
+        - optical-flow consistency
+        - frame-wise LPIPS
+        - 如果有人脸/主体，可加 identity consistency
+
+    Step 10. 保存可视化：
+        - 四类注入视频；
+        - 与 FP 视频的差异图；
+        - 帧间差分图；
+        - optical flow 可视化；
+        - temporal frequency spectrum。
+
+预期结果：
+    1. 即使四类误差的 MSE 相同，最终视频退化也不同。
+    2. SLTL 注入更可能影响全局结构、主体布局、背景稳定。
+    3. SHTL 注入更可能影响纹理、清晰度、边缘细节。
+    4. SLTH 注入更可能影响大范围动态或整体运动变化。
+    5. SHTH 注入更可能导致局部抖动、动态纹理不稳定、闪烁、运动边缘异常。
+    6. 如果 SHTH 对 temporal metrics 的破坏最明显，则说明 late-step SHTH 是高风险量化误差区域。
+
+实验结论写法：
+    该实验用于证明：
+        Total MSE alone is insufficient because MSE-matched errors at different spatio-temporal frequency bands lead to different video degradation patterns.
+
+
+五、实验 2：频段误差抑制实验
+--------------------------------------------------------------------------------
+
+实验动机：
+    上一个实验证明不同频段误差危害不同。
+    本实验进一步证明：如果有针对性地抑制高风险频段误差，最终视频质量可以改善。
+    这直接支撑“对症降低频段误差”的方法必要性。
+
+实验目的：
+    验证定向抑制 SHTH / SHTL 等频段的量化残差，是否比盲目降低整体 MSE 更能改善视频质量。
+
+实验输入：
+    - quant 模型输出 x0_quant_t；
+    - FP 模型输出 x0_fp_t；
+    - 量化误差 e_t = x0_quant_t - x0_fp_t；
+    - 四个频段误差 e_SLTL, e_SHTL, e_SLTH, e_SHTH。
+
+实验步骤：
+    Step 1. 对当前 step t 计算频段误差：
+        e_band = IFFT3D(FFT3D(e_t) * mask_band)
+
+    Step 2. 构造频段抑制后的 quant 输出。
+        以 SHTH 为例：
+
+            x0_quant_suppress_SHTH = x0_quant_t - beta * e_SHTH
+
+        beta 可取：
+            0.25、0.5、0.75、1.0
+
+        其中 beta = 1.0 表示完全去除该频段相对于 FP 的误差。
+        注意这一步是 oracle 分析实验，因为用了 FP 误差，仅用于证明频段抑制的有效性，不作为最终真实方法。
+
+    Step 3. 也可做多个频段组合：
+        x0_quant_suppress_late = x0_quant_t - beta1 * e_SHTH - beta2 * e_SHTL
+
+    Step 4. 从该 step 继续采样到最终视频。
+
+    Step 5. 计算最终视频指标：
+        - VBench temporal consistency / flicker
+        - VBench motion smoothness
+        - imaging quality
+        - LPIPS-FP
+        - FVD-FP
+        - frame difference stability
+        - optical-flow consistency
+
+    Step 6. 对比以下结果：
+        a) FP
+        b) 原始 quant
+        c) suppress SLTL
+        d) suppress SHTL
+        e) suppress SLTH
+        f) suppress SHTH
+        g) suppress SHTH + SHTL
+
+预期结果：
+    1. 抑制 SHTH 后，temporal flicker、局部抖动、动态纹理不稳定应有所缓解。
+    2. 抑制 SHTL 后，清晰度、纹理、边缘相关指标可能改善。
+    3. 抑制 SLTL 后，结构稳定性可能改善，但如果在后期抑制 SLTL，收益可能不明显。
+    4. 如果 SHTH 抑制对后期视频质量改善最明显，则进一步证明 SHTH 是关键高风险频段。
+    5. 如果盲目抑制所有高频导致画面变糊，则说明不能简单低通滤波，而应对齐 FP 频率响应、抑制量化诱导的异常残差。
+
+实验结论写法：
+    该实验用于证明：
+        Targeted suppression of harmful spectral quantization residuals can improve video quality, indicating that frequency-specific error reduction is more meaningful than global MSE reduction alone.
+
+
+六、实验 3：MSE-only 校准 vs Frequency-aware 校准
+--------------------------------------------------------------------------------
+
+实验动机：
+    证明普通 MSE-only 校准可能降低整体误差，但不一定降低真正关键的频段误差。
+    同时验证频率感知校准能更好地保护视频质量。
+
+实验目的：
+    比较普通 MSE reconstruction loss 和 frequency-aware reconstruction loss 在视频量化校准中的效果。
+
+实验设置：
+    方法 A：MSE-only calibration
+        L_mse = ||x0_quant - x0_fp||_2^2
+
+    方法 B：Frequency-aware calibration
+        L_freq = L_mse + lambda * sum_b w_b(t, m) * ||F_b(x0_quant) - F_b(x0_fp)||_2^2
+
+    其中：
+        b ∈ {SLTL, SHTL, SLTH, SHTH}
+        t 表示 sampling step
+        m 表示 prompt motion complexity 或 video motion complexity
+
+实验步骤：
+    Step 1. 使用相同 calibration set，分别运行两种校准：
+        A. MSE-only
+        B. Frequency-aware
+
+    Step 2. 保持相同 bit-width：
+        W4A8 fake quant
+
+    Step 3. 校准完成后，在相同 evaluation prompts 上生成视频。
+
+    Step 4. 记录局部误差指标：
+        - total MSE
+        - SLTL error
+        - SHTL error
+        - SLTH error
+        - SHTH error
+        - relative distortion per band
+        - energy density per band
+
+    Step 5. 记录最终视频指标：
+        - VBench overall score
+        - VBench imaging quality
+        - VBench motion smoothness
+        - VBench temporal consistency / flicker
+        - dynamic degree
+        - LPIPS-FP
+        - FVD-FP
+        - optical-flow consistency
+
+    Step 6. 重点分析：
+        a) MSE-only 是否总 MSE 更低但 SHTH 仍高；
+        b) Frequency-aware 是否总 MSE 相近或略高，但 SHTH / SHTL 等关键频段更低；
+        c) 哪个方法最终视频质量更好。
+
+预期结果：
+    1. MSE-only 能降低总误差，但可能无法有效控制 late-step SHTH 误差。
+    2. Frequency-aware calibration 可以更有效降低关键频段误差。
+    3. 即使 Frequency-aware 的 total MSE 不是最低，最终视频质量可能更好。
+    4. 这可以证明“总 MSE 最低”不是视频量化的最优目标。
+
+实验结论写法：
+    该实验用于证明：
+        Lower global reconstruction MSE does not necessarily imply better video generation quality. Spectrally targeted calibration can better preserve frequency-sensitive video attributes.
+
+
+七、实验 4：频段误差与最终质量指标相关性
+--------------------------------------------------------------------------------
+
+实验动机：
+    当前频谱分析还是局部 latent 层面的现象。
+    需要证明这些频段误差与最终视频质量指标之间存在统计相关性。
+
+实验目的：
+    建立频段量化误差和最终视频质量退化之间的联系。
+
+实验输入：
+    - 多个 prompt；
+    - 多个 seed；
+    - 高视觉低运动 prompt；
+    - 高运动 prompt；
+    - 低视觉高运动 prompt，如果有；
+    - 高视觉高运动 prompt，如果有。
+
+实验步骤：
+    Step 1. 对每个 prompt、seed、step，计算四类频段误差：
+        E_SLTL(t)
+        E_SHTL(t)
+        E_SLTH(t)
+        E_SHTH(t)
+
+    Step 2. 计算每个视频的聚合频段误差。
+        可使用：
+            mean over steps
+            late-step mean
+            early-step mean
+            max over steps
+            area under curve
+
+        例如：
+            E_SHTH_late = mean_{t in late steps} E_SHTH(t)
+
+    Step 3. 对最终生成视频计算质量指标：
+        - imaging quality
+        - motion smoothness
+        - temporal consistency
+        - flicker
+        - dynamic degree
+        - LPIPS-FP
+        - FVD-FP
+        - optical-flow consistency
+        - frame-wise difference stability
+
+    Step 4. 做相关性分析：
+        - Pearson correlation
+        - Spearman correlation
+        - group-wise comparison
+        - scatter plot
+
+    Step 5. 分析对应关系：
+        - SHTL error vs imaging quality / sharpness
+        - SHTH error vs flicker / temporal consistency / motion smoothness
+        - SLTL error vs layout / structure consistency
+        - SLTH error vs large motion / camera motion stability
+
+预期结果：
+    1. SHTH late-step error 与 temporal flicker、motion inconsistency 更相关。
+    2. SHTL error 与 imaging quality、清晰度、LPIPS-FP 更相关。
+    3. SLTL early-step error 与结构稳定性、主体一致性更相关。
+    4. 高运动 prompt 的 temporal high-frequency error 与 motion 指标下降相关性更强。
+    5. 如果相关性显著，则说明频段误差可以作为预测最终视频退化的解释变量。
+
+实验结论写法：
+    该实验用于证明：
+        Spectral quantization errors are not merely numerical artifacts in latent space; they are predictive of final video quality degradation.
+
+
+八、实验 5：Motion-aware 频段权重验证
+--------------------------------------------------------------------------------
+
+实验动机：
+    已有结果显示高运动 prompt 的量化误差约为高视觉低运动 prompt 的 2 倍，且时间高频误差占比更高。
+    因此需要证明 calibration 应该考虑 motion complexity。
+
+实验目的：
+    验证高运动 prompt 需要更高的 temporal-frequency 校准权重，而低运动高视觉 prompt 需要更高的 spatial-detail 校准权重。
+
+实验步骤：
+    Step 1. 构造两类 prompt：
+        Group A: 高视觉、低运动 prompt
+        Group B: 高运动 prompt
+
+    Step 2. 对每个 prompt 计算 motion complexity。
+        可用指标：
+            mean(1 - SSIM(frame_i, frame_{i+1}))
+            optical flow magnitude
+            VBench dynamic degree
+            latent frame difference
+            prompt 预定义类别
+
+    Step 3. 设计三种校准策略：
+        Strategy 1: uniform frequency weights
+        Strategy 2: high-motion temporal-aware weights
+            increase w_SLTH and w_SHTH
+        Strategy 3: high-visual spatial-detail-aware weights
+            increase w_SHTL
+
+    Step 4. 分别评估 Group A 和 Group B。
+
+    Step 5. 对比：
+        - Group A 下哪种策略最好；
+        - Group B 下哪种策略最好；
+        - 是否 motion-aware weighting 能显著改善高运动样本。
+
+预期结果：
+    1. 高运动组更受益于 temporal-frequency-aware calibration。
+    2. 高视觉低运动组更受益于 spatial-high temporal-low frequency calibration。
+    3. 统一频段权重不是最优策略。
+    4. prompt motion complexity 可以作为动态校准权重的依据。
+
+实验结论写法：
+    该实验用于证明：
+        Quantization calibration should be conditioned on motion complexity because different prompt types expose different spectral error modes.
+
+
+九、实验 6：Timestep-adaptive 频段权重验证
+--------------------------------------------------------------------------------
+
+实验动机：
+    当前图已经显示：
+        early steps: SLTL dominant
+        middle steps: SHTL rises
+        late steps: SHTH dominant
+
+    因此需要证明 calibration weight 应该随 timestep 改变。
+
+实验目的：
+    验证 timestep-adaptive frequency weighting 是否优于固定频段权重。
+
+实验步骤：
+    Step 1. 定义 sampling step 区间：
+        Early: 高噪声阶段，例如 step 0-9
+        Middle: 中间阶段，例如 step 10-19
+        Late: 低噪声阶段，例如 step 20-29
+
+    Step 2. 设计策略：
+        Strategy A: MSE-only
+        Strategy B: uniform frequency loss
+        Strategy C: timestep-adaptive frequency loss
+
+    Step 3. Strategy C 的权重可设置为：
+        Early:
+            w_SLTL high
+            w_SHTL medium
+            w_SLTH low
+            w_SHTH low/medium
+
+        Middle:
+            w_SHTL high
+            w_SLTL medium
+            w_SHTH medium
+            w_SLTH low
+
+        Late:
+            w_SHTH high
+            w_SHTL medium
+            w_SLTL low
+            w_SLTH low/medium
+
+    Step 4. 进行量化校准。
+
+    Step 5. 评估局部频段误差和最终视频质量。
+
+预期结果：
+    1. Timestep-adaptive 策略比 uniform frequency loss 更好。
+    2. Early SLTL error 降低后，结构稳定性更好。
+    3. Late SHTH error 降低后，temporal consistency / flicker 指标更好。
+    4. 这证明频率误差迁移不是单纯观察结果，而可以指导校准策略。
+
+实验结论写法：
+    该实验用于证明：
+        Since the dominant quantization error band migrates along denoising steps, calibration should adapt its spectral objective over timesteps.
+
+
+十、关键指标定义
+--------------------------------------------------------------------------------
+
+1. Raw band energy
+    E_b = sum_{f in band b} |FFT(e)(f)|^2
+
+2. Error ratio
+    R_b = E_b / sum_all_bands E_b
+
+3. Energy density
+    D_b = E_b / number_of_frequency_bins_in_band_b
+
+4. Relative distortion
+    RD_b = sum_{f in b} |FFT(x_quant)(f) - FFT(x_fp)(f)|^2
+           / (sum_{f in b} |FFT(x_fp)(f)|^2 + eps)
+
+5. Total MSE
+    MSE = mean((x_quant - x_fp)^2)
+
+6. Motion complexity
+    C_motion = mean_i(1 - SSIM(frame_i, frame_{i+1}))
+    或：
+    C_motion = mean optical flow magnitude
+    或：
+    C_motion = latent frame difference
+
+7. Late SHTH error
+    E_SHTH_late = mean_{t in late steps} E_SHTH(t)
+
+8. Early SLTL error
+    E_SLTL_early = mean_{t in early steps} E_SLTL(t)
+
+
+十一、实现注意事项
+--------------------------------------------------------------------------------
+
+1. 频段 mask 面积问题
+   不能只报告 raw energy ratio。
+   因为不同频段包含的频点数量可能不同。
+   必须同时报告：
+       - error ratio
+       - energy density
+       - relative distortion
+
+2. 注入实验必须 MSE-matched
+   四类注入误差必须归一化到相同 L2 norm。
+   否则不能证明“频段不同导致退化不同”。
+
+3. 抑制实验是 oracle analysis
+   直接使用 FP 误差 e_band 进行抑制，是为了证明频段误差是否有害。
+   这不是最终部署方法。
+   最终方法应该用校准阶段估计的频段权重或可学习补偿，而不是推理时依赖 FP。
+
+4. 不要简单低通滤波
+   SHTH 里可能有真实快速动作和有用动态细节。
+   方法目标不是删除所有高频，而是对齐 FP 的频率响应，抑制量化诱导的异常频段残差。
+
+5. 控制变量
+   所有对比必须保持：
+       same prompt
+       same seed
+       same scheduler
+       same sampling steps
+       same guidance scale
+       same initial noise
+       same model checkpoint
+       same quantization setting
+
+6. 分析范围表述
+   当前结论限定在：
+       OpenSora 1.2
+       basic W4A8 fake quant
+       DiT 输出 / 一步去噪 latent 层面的局部分析
+   不要泛化到所有视频模型和所有量化方法。
+
+
+十二、最终预期论文结论
+--------------------------------------------------------------------------------
+
+如果上述实验成立，可以得到完整结论链：
+
+1. OpenSora 1.2 的 W4A8 fake quant 量化误差具有明显时空频率结构，不是频率均匀噪声。
+
+2. 量化误差沿 denoising trajectory 发生频率迁移：
+       early steps: SLTL dominates
+       middle steps: SHTL rises
+       late steps: SHTH dominates
+
+3. 高运动 prompt 具有更强的量化误差，并且更偏向时间高频相关区域。
+
+4. MSE-matched 频段注入实验表明：
+       相同 MSE 的不同频段误差会导致不同视频退化。
+   因此整体 MSE 不是充分的校准目标。
+
+5. 频段抑制实验表明：
+       有针对性地降低高风险频段误差可以改善最终视频质量。
+   因此需要对症降低频段量化残差。
+
+6. 相关性实验表明：
+       局部 latent 频段误差可以预测最终视频质量退化。
+   因此频段误差不是单纯数值现象，而具有实际视频质量意义。
+
+7. 因此，视频扩散模型量化需要：
+       timestep-aware
+       frequency-aware
+       motion-complexity-aware
+   的动态校准策略，而不是统一静态 MSE reconstruction。
+
+推荐方法名称：
+    Timestep-Adaptive Spectral Calibration for Video DiT Quantization
+
+或：
+    Motion-Aware Spectral Quantization Calibration for Video Diffusion Models
+
+或如果做自回归视频模型：
+    Rollout-Aware Spectral Calibration for Autoregressive Video Diffusion Quantization
+
+
+十三、最简实验优先级
+--------------------------------------------------------------------------------
+
+如果时间有限，优先做下面 3 个实验：
+
+Priority 1:
+    MSE-matched 频段注入实验
+    目的：证明相同 MSE 不同频段危害不同。
+
+Priority 2:
+    SHTH 频段抑制实验
+    目的：证明对症降低高风险频段误差有效。
+
+Priority 3:
+    频段误差与最终视频指标相关性
+    目的：证明局部频段误差和最终质量退化相关。
+
+这三组实验完成后，就可以较强地支撑：
+    只降低整体 MSE 不够；
+    需要按照 timestep 和视频频率结构对症降低量化误差。

@@ -1,0 +1,158 @@
+A4.08 Block-Time Activation Allocation 方案设计文档
+1. 目标定义
+A4.08 block-time activation allocation：所有 block-time activation 默认为 A4，仅将敏感度最高的 4% (block, timestep) 单元升级为 A6，使平均激活精度为 4.08 bit。
+数学推导
+平均比特计算公式：\(\bar{b}=4(1-r)+6r=4+2r\)目标：\(\bar{b}=4.08\)解得：\(r=\frac{4.08-4}{2}=0.04\)
+结论：4% 的单元使用 A6，96% 的单元使用 A4。
+
+2. 最终实现目标
+假设 DiT 有 L 个 block，采样步数为 T，最终生成比特映射表：\(B \in \{4,6\}^{L \times T}\)
+定义规则：
+\(B(l,t)=
+\begin{cases}
+6, & (l,t) \in S_{A6} \\
+4, & \text{otherwise}
+\end{cases}\)其中 \(|S_{A6}|=0.04 \times L \times T\)。
+示例
+\(L=28,\ T=50\)总单元数：\(L \times T=1400\)A6 单元数：\(K=0.04 \times 1400=56\)平均比特验证：\(\frac{56 \times 6 + 1344 \times 4}{1400}=4.08\)
+
+3. 敏感度计算（仅使用 Feature Variation）
+仅采用特征变化率作为敏感度指标：\(R_V^{(i)}(l,t)=\text{RankNorm}_{(l,t)}\big(V_l^{(i)}(t)\big)\)
+计算流程
+
+对第 i 个文本提示、第 l 个 block、第 t 个采样步，保存 FP 精度激活值：\(h_l^{(i)}(t)\)
+计算相邻时间步特征变化率：
+
+\(V_l^{(i)}(t)=\frac{\|h_l^{(i)}(t)-h_l^{(i)}(t-1)\|_2^2}{\|h_l^{(i)}(t)\|_2^2+\epsilon}\)
+特殊处理：\(V_l^{(i)}(1)=0\)（第一个时间步不参与排序）
+
+
+4. Prompt 内归一化（RankNorm）
+不同文本提示的运动强度存在差异，不直接平均原始 V 值。
+
+对单个提示，将所有 \((l,t)\) 单元的 \(V_l^{(i)}(t)\) 展平为 \(L \times T\) 向量
+执行排序归一化：
+
+\(R_V^{(i)}(l,t)=\frac{\text{rank}(V_l^{(i)}(t))-1}{LT-1}\)结果范围：\(R_V^{(i)}(l,t) \in [0,1]\)
+
+接近 1：该单元在当前提示下极不平滑
+接近 0：该单元在当前提示下平滑
+
+
+5. 跨 Prompt 聚合
+对所有校准集文本提示求均值，得到最终敏感度映射表：
+\(F(l,t)=\frac{1}{N}\sum_{i=1}^N R_V^{(i)}(l,t)\)\(F(l,t)\) 含义：对多个文本提示均具有高特征变化率的单元，敏感度更高。
+
+6. A4.08 比特映射表生成
+目标平均比特：\(\bar{b}=4.08\)A6 占比：\(r_6=\frac{4.08-4}{6-4}=0.04\)A6 单元数量：\(K=\lfloor 0.04LT \rceil\)
+选择规则：\(S_{A6}=\text{TopK}_{(l,t)}\big(F(l,t)\big)\)
+最终比特映射：
+\(B(l,t)=
+\begin{cases}
+6, & (l,t) \in S_{A6} \\
+4, & \text{otherwise}
+\end{cases}\)
+7. 核心代码实现python运行import torch
+
+def rank_norm_2d(V):
+    """
+    二维排序归一化
+    V: [L, T], 数值越大敏感度越高
+    返回: [L, T], 归一化到 [0, 1]
+    """
+    L, T = V.shape
+    flat = V.flatten()
+
+    order = torch.argsort(flat)
+    ranks = torch.empty_like(order, dtype=torch.float32)
+    ranks[order] = torch.arange(flat.numel(), device=V.device).float()
+
+    if flat.numel() > 1:
+        ranks = ranks / (flat.numel() - 1)
+    else:
+        ranks.zero_()
+
+    return ranks.view(L, T)
+
+# 输入：all_V [N, L, T]，N为校准集提示数量
+all_R = []
+for i in range(all_V.shape[0]):
+    R_i = rank_norm_2d(all_V[i])
+    all_R.append(R_i)
+
+# 聚合得到敏感度矩阵 F [L, T]
+F = torch.stack(all_R, dim=0).mean(dim=0)
+
+# 生成 A4.08 比特映射表
+target_avg_bit = 4.08
+base_bit = 4
+high_bit = 6
+
+L, T = F.shape
+ratio_a6 = (target_avg_bit - base_bit) / (high_bit - base_bit)
+K = int(round(ratio_a6 * L * T))
+
+bit_map = torch.full((L, T), 4, dtype=torch.int64, device=F.device)
+topk_idx = torch.topk(F.flatten(), k=K).indices
+bit_map.view(-1)[topk_idx] = 6
+
+# 验证结果
+actual_avg_bit = bit_map.float().mean().item()
+print(f"A6 单元数量: {K}")
+print(f"实际平均比特: {actual_avg_bit}")
+
+
+8. 推理阶段使用方法python运行# 采样循环中使用
+for step_idx, timestep in enumerate(scheduler.timesteps):
+    for block_idx, block in enumerate(model.blocks):
+        # 基于 step_idx 索引比特映射表（非原始扩散时间步）
+        bit = bit_map[block_idx, step_idx]
+        
+        # 动态设置激活量化比特
+        if bit == 4:
+            block.act_quantizer.set_bit(4)
+        else:
+            block.act_quantizer.set_bit(6)
+            
+        hidden_states = block(hidden_states, timestep, text_embed)
+
+
+9. 对比实验设计
+实验目的
+验证基于敏感度的选择策略优于随机选择策略。
+9.1 基准方案
+
+All A4
+
+所有单元使用 A4
+平均比特：4.00
+低精度基线
+
+
+Random A4.08
+
+随机选择 4% 单元升级为 A6
+平均比特：4.08
+随机实验：10 个随机种子，报告 mean±std
+
+
+Ours A4.08
+
+基于 \(F(l,t)\) 选择 Top-4% 敏感单元
+平均比特：4.08
+本文提出方法
+
+
+All A6
+
+所有单元使用 A6
+平均比特：6.00
+性能上界
+
+
+
+
+10. 实验结果表格
+表格方法A6 单元选择方式平均激活比特All A4无4.00Random A4.08随机 4% 单元4.08Ours A4.08Top-4% \(F(l,t)\) 敏感单元4.08All A6全部单元6.00
+预期结果
+\(\text{Ours A4.08} > \text{Random A4.08} > \text{All A4}\)Ours A4.08 性能接近全精度 A6，显著缩小低精度与高精度的性能差距。

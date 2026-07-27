@@ -1,0 +1,7 @@
+setup.py
+qdiff/__init__.py
+qdiff/utils.py
+qvdit.egg-info/PKG-INFO
+qvdit.egg-info/SOURCES.txt
+qvdit.egg-info/dependency_links.txt
+qvdit.egg-info/top_level.txt

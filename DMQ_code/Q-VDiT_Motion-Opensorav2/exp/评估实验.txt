@@ -1,0 +1,85 @@
+# 7. 评测指标
+本阶段主要关注以下指标：
+$E_\epsilon$、$E_{rel}$、$E_{motion}$、$E_{\Delta F}$、$E_{\Delta X}$
+
+其中最关键的是：
+$E_{rel}$、$E_{motion}$
+
+## 7.1 指标意义
+$E_\epsilon$：普通输出误差；
+$E_{rel}$：帧间相似性关系误差；
+$E_{motion}$：帧间运动变化模式误差；
+$E_{\Delta F}$：中间特征相邻帧变化误差；
+$E_{\Delta X}$：scheduler update 后 latent 相邻帧变化误差。
+
+# 8. 结果记录格式
+建议沿用当前 CSV 统计形式，保存字段：
+prompt_id,seed,bit,method,step,layer,E_epsilon,E_rel,E_motion,E_delta_F,E_delta_X
+
+其中：
+method ∈ {BASE_W4A6, QVDIT_W4A6, MOTION_W4A6, QVDIT_MOTION_W4A6}
+
+# 9. 重点对比方式
+## 9.1 方法均值比较
+比较 4 个方法在全部样本上的平均值：
+mean $E_{rel}$
+mean $E_{motion}$
+mean $E_{\Delta F}$
+mean $E_{\Delta X}$
+
+同时建议报告 median，避免均值被少量 outlier 主导。
+
+## 9.2 配对比较
+重点比较：
+BASE_W4A6 vs QVDIT_W4A6
+QVDIT_W4A6 vs QVDIT_MOTION_W4A6
+BASE_W4A6 vs MOTION_W4A6
+MOTION_W4A6 vs QVDIT_MOTION_W4A6
+
+最重要的是第 2 个比较：
+在 QVDIT 已经降低 $E_{rel}$ 的基础上，加入 motion loss 后，$E_{motion}$ 能否进一步下降？
+
+## 9.3 分 step / 分 layer 分析
+建议分别统计：
+不同 denoising step 的 $E_{rel}$、$E_{motion}$
+不同 layer 的 $E_{rel}$、$E_{motion}$
+
+重点检查：
+layer 27 是否改善；
+late denoising states 中的 $E_{motion}$ 是否进一步下降；
+QVDIT 中 relation 改善明显但 motion 未改善的区域，是否被新方法修复。
+
+## 9.4 代表性 case 分析
+重点找如下样本：
+QVDIT_W4A6 中 $E_{rel}$ 明显下降，但 $E_{motion}$ 仍然较高；
+再看 QVDIT_MOTION_W4A6 是否能进一步降低 $E_{motion}$。
+
+对这些 case 建议可视化：
+$R_{fp}, R_q, M_{fp}, M_q, |R_q-R_{fp}|, |M_q-M_{fp}|$
+
+这样可以直观看到：
+relation matrix 被修好了，但 motion-pattern matrix 是否进一步被修好。
+
+# 10. 预期结果
+理想情况下，结果应满足下表趋势：
+
+| 方法 | $E_{rel}$ | $E_{motion}$ | 预期结论 |
+| ---- | --------- | ------------ | -------- |
+| BASE_W4A6 | 高 | 高 | 基础量化误差较明显 |
+| QVDIT_W4A6 | 明显下降 | 小幅下降 | relation alignment 有效，但 motion 修复有限 |
+| MOTION_W4A6 | 小幅下降 | 明显下降 | motion loss 能直接修复 motion-pattern drift |
+| QVDIT_MOTION_W4A6 | 明显下降 | 明显下降 | relation alignment 与 motion alignment 互补 |
+
+# 11. 成功判据
+本阶段小规模原型实验如果满足以下条件，就说明方向成立：
+QVDIT_MOTION_W4A6 相比 QVDIT_W4A6，$E_{motion}$ 明显下降；
+QVDIT_MOTION_W4A6 的 $E_{rel}$ 不明显劣化；
+$E_\epsilon$ 没有明显恶化；
+layer 27 的 $E_{motion}$ 得到改善；
+当前典型 outlier case 的 $E_{motion}$ 明显下降。
+
+可以设置一个经验性目标：
+QVDIT_MOTION_W4A6 相比 QVDIT_W4A6，
+E_motion 至少再下降 10% ~ 15%
+
+如果能达到这个量级，就已经很有说服力。
