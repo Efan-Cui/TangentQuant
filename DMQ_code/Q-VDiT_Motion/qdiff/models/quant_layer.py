@@ -13,6 +13,64 @@ from qdiff.quantizer.dynamic_quantizer import DynamicActQuantizer
 import math
 logger = logging.getLogger(__name__)
 
+_FP16_FALLBACK_WARNED_MODULES = set()
+
+
+def fp16_safe_forward(fwd_func, input, weight, bias=None, fwd_kwargs=None, module_name="unknown"):
+    """Run a fake-quantized operator safely while keeping FP16 activations.
+
+    Fake quantization produces floating-point weights.  The old inference path
+    forced those weights to FP16 and let a non-finite GEMM result propagate.
+    Keep the fast FP16 path, but recompute a failed operator in FP32 and clamp
+    the result to the representable FP16 range before casting it back.
+    """
+    if fwd_kwargs is None:
+        fwd_kwargs = {}
+
+    compute_weight = weight
+    compute_bias = bias
+    if input.is_floating_point():
+        if compute_weight.dtype != input.dtype:
+            compute_weight = compute_weight.to(input.dtype)
+        if compute_bias is not None and compute_bias.dtype != input.dtype:
+            compute_bias = compute_bias.to(input.dtype)
+
+    out = fwd_func(input, compute_weight, compute_bias, **fwd_kwargs)
+    if input.dtype != torch.float16 or torch.isfinite(out).all():
+        return out
+
+    if not torch.isfinite(input).all() or not torch.isfinite(weight).all():
+        raise FloatingPointError(
+            f"Non-finite input or weight reached quantized layer {module_name}"
+        )
+
+    out_fp32 = fwd_func(
+        input.float(),
+        weight.float(),
+        bias.float() if bias is not None else None,
+        **fwd_kwargs,
+    )
+    if not torch.isfinite(out_fp32).all():
+        raise FloatingPointError(
+            f"FP32 recomputation is non-finite in quantized layer {module_name}"
+        )
+
+    fp16_limit = torch.finfo(torch.float16).max
+    output_absmax = out_fp32.abs().max().item()
+    if module_name not in _FP16_FALLBACK_WARNED_MODULES:
+        logger.warning(
+            "FP16 quantized operator produced non-finite values in %s; "
+            "recomputed in FP32 (absmax=%.6g) and converted back to FP16",
+            module_name,
+            output_absmax,
+        )
+        _FP16_FALLBACK_WARNED_MODULES.add(module_name)
+
+    # A finite FP32 result can still exceed FP16's representable range.  Use
+    # finite saturation instead of converting it to +/-Inf and poisoning all
+    # following diffusion steps.
+    return out_fp32.clamp(min=-fp16_limit, max=fp16_limit).to(torch.float16)
+
 def find_interval(timerange, timestep_id):
     for index, interval in enumerate(timerange):
         if interval[0] <= timestep_id <= interval[1]:
@@ -292,16 +350,20 @@ class QuantLayer(nn.Module):
             bias = self.bias
 
 
-        if weight.dtype == torch.float32 and input.dtype == torch.float16:
-            weight = weight.to(torch.float16)
-
-
-        out = self.fwd_func(input, weight, bias, **self.fwd_kwargs)  # 在输出的channel上进行channel_wise的量化
+        out = fp16_safe_forward(
+            self.fwd_func,
+            input,
+            weight,
+            bias,
+            self.fwd_kwargs,
+            getattr(self, "module_name", self.__class__.__name__),
+        )  # 在输出的channel上进行channel_wise的量化
         out = self.activation_function(out)
 
-        if torch.isnan(out).any():
-            logging.info('nan exist in the activation')
-            import ipdb; ipdb.set_trace()
+        if not torch.isfinite(out).all():
+            raise FloatingPointError(
+                f"Non-finite activation in {getattr(self, 'module_name', self.__class__.__name__)}"
+            )
 
 
         return out

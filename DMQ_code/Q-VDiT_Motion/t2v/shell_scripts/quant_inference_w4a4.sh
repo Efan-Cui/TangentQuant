@@ -1,8 +1,8 @@
 EXP_NAME=${2:-"adaround_delta_tdr_delta_only_w4a6"}
 
 CFG="./t2v/configs/quant/opensora/16x512x512_100steps.py" # the opensora config
-CKPT_PATH="/home/cuiyifan/data_hw/Model_space/split_ckpt/OpenSora-v1-HQ-16x512x512-split.pth"  # your path of splited ckpt
-OUTDIR="/home/cuiyifan/data_hw/Exp_data/Q-VDIT/logs_100steps/$EXP_NAME"  # your path of the calibration result
+CKPT_PATH="/home/maozq/data/cyf_data/Model_space/Open-Sora/OpenSora-v1-HQ-16x512x512-split.pth"  # your path of splited ckpt
+OUTDIR="/home/maozq/data/cyf_data/Exp_data/tangentquant/logs_100steps/$EXP_NAME"  # your path of the calibration result
 GPU_ID=$1
 MP_W_CONFIG="./t2v/configs/quant/opensora/weight_4.yaml"
 MP_A_CONFIG="./t2v/configs/quant/opensora/act_4.yaml" # the mixed precision config of act

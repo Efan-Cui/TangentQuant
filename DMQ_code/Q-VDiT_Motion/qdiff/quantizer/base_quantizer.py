@@ -80,6 +80,36 @@ class BaseQuantizer(nn.Module):
             self.gamma, self.zeta = -0.1, 1.1
             self.beta = 2/3
 
+    def _apply(self, fn):
+        """Move quantizers without reducing quantization parameters to FP16.
+
+        Learned scales can be much smaller than FP16's normal range.  Casting
+        them with the rest of the model can turn a valid non-zero delta into
+        zero, which makes fake quantization produce Inf/NaN.  Preserve all
+        scale and zero-point buffers in FP32 while still moving them to the
+        requested device.  Runtime activation statistics continue to follow
+        the model dtype so the FP16/FlashAttention fast path is unchanged.
+        """
+        fp32_quant_buffer_names = {
+            "delta",
+            "zero_point",
+            "delta_list",
+            "zero_point_list",
+        }
+        fp32_buffers = {
+            name: value.detach().float()
+            for name, value in self._buffers.items()
+            if name in fp32_quant_buffer_names
+            and torch.is_tensor(value)
+            and value.is_floating_point()
+        }
+        result = super()._apply(fn)
+        for name, value in fp32_buffers.items():
+            transformed = self._buffers.get(name)
+            if torch.is_tensor(transformed):
+                self._buffers[name] = value.to(device=transformed.device)
+        return result
+
     def rounding(self, x: torch.Tensor):
         '''The Rounding Function: use delta & zero_point, get x_quant
         '''
@@ -136,12 +166,18 @@ class BaseQuantizer(nn.Module):
             # does not fit with the q-diffusion optimization (replacing a nn.Parameter)
             # self.delta = self.delta_list[self.bit_idx, 0]
             # self.zero_point = self.zero_point_list[self.bit_idx, 0]
-            if torch.isnan(self.delta).any():
-                import ipdb; ipdb.set_trace()
+            if not torch.isfinite(self.delta).all():
+                raise FloatingPointError("Non-finite quantization delta after initialization")
 
         if torch.all(self.delta == -1):
-            import ipdb; ipdb.set_trace()
+            raise RuntimeError("Quantization delta was not initialized")
         assert not torch.all(self.delta == -1) # check if not -1
+
+        if not torch.isfinite(self.delta).all() or torch.any(self.delta == 0):
+            raise FloatingPointError(
+                f"Invalid quantization delta in {getattr(self, 'module_name', self.__class__.__name__)}: "
+                f"min={self.delta.min().item():.6g}, max={self.delta.max().item():.6g}"
+            )
 
         self.n_levels = 2 ** self.n_bits if not self.sym else 2 ** (self.n_bits - 1) - 1
         # start quantization
@@ -159,11 +195,12 @@ class BaseQuantizer(nn.Module):
             x_dequant = x_quant * self.delta
         else:
             x_dequant = (x_quant - self.zero_point) * self.delta
-        if torch.isnan(x_dequant).any():
-            # logging.info('nan exist in the activation')
-            import ipdb; ipdb.set_trace()
-        # import ipdb; ipdb.set_trace()
-        return x_dequant
+        if not torch.isfinite(x_dequant).all():
+            raise FloatingPointError(
+                f"Non-finite dequantized tensor in "
+                f"{getattr(self, 'module_name', self.__class__.__name__)}"
+            )
+        return x_dequant.to(dtype=x.dtype)
 
     def init_quant_params(self, x: torch.Tensor, per_group: bool = False, momentum=False, n_bits=None):
         '''

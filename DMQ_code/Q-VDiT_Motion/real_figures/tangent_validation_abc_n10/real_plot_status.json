@@ -1,0 +1,21 @@
+{
+  "input": "/home/maozq/data/cyf_data/Exp_data/tangentquant/tangent_validation_abc_n10/results/diagnostic_metrics.csv",
+  "input_rows": 160,
+  "synthetic_marker_check": "passed",
+  "exclude_scheduler_zero": true,
+  "state_match_threshold": 0.05,
+  "state_matched_prompts": 6,
+  "total_complete_prompts": 10,
+  "experiment_a_state": {
+    "baseline_mean": 0.0485751151960964,
+    "tangentquant_mean": 0.04698572827813526,
+    "change_percent": -3.272018834221646
+  },
+  "experiment_a_tangent": {
+    "baseline_mean": 0.042713655333500355,
+    "tangentquant_mean": 0.042377672352207206,
+    "change_percent": -0.7865938390658855
+  },
+  "experiment_c_tangentquant_lower_steps": 7,
+  "experiment_c_total_steps": 8
+}

@@ -1,7 +1,7 @@
 import logging
 import torch
 from qdiff.quantizer.base_quantizer import WeightQuantizer, ActQuantizer, StraightThrough, round_ste
-from qdiff.models.quant_layer import QuantLayer, find_interval
+from qdiff.models.quant_layer import QuantLayer, find_interval, fp16_safe_forward
 from omegaconf import ListConfig
 import copy
 import torch.nn as nn
@@ -112,16 +112,20 @@ class QuantSpatialAttnLinear(QuantLayer):
                 weight = self._apply_hadamard_weight_rotation(self.weight)
             bias = self.bias
 
-        if weight.dtype == torch.float32 and input.dtype == torch.float16:
-            weight = weight.to(torch.float16)
-
-        # import ipdb; ipdb.set_trace()
-        out = self.fwd_func(input, weight, bias, **self.fwd_kwargs)
+        out = fp16_safe_forward(
+            self.fwd_func,
+            input,
+            weight,
+            bias,
+            self.fwd_kwargs,
+            getattr(self, "module_name", self.__class__.__name__),
+        )
         out = self.activation_function(out)
 
-        if torch.isnan(out).any():
-            logging.info('nan exist in the activation')
-            import ipdb; ipdb.set_trace()
+        if not torch.isfinite(out).all():
+            raise FloatingPointError(
+                f"Non-finite activation in {getattr(self, 'module_name', self.__class__.__name__)}"
+            )
 
         return out
 
@@ -226,19 +230,31 @@ class QuantTemporalAttnLinear(QuantLayer):
                 weight = self._apply_hadamard_weight_rotation(self.weight)
             bias = self.bias
 
-        if weight.dtype == torch.float32 and input.dtype == torch.float16:
-            weight = weight.to(torch.float16)
-
-        out = self.fwd_func(input, weight, bias, **self.fwd_kwargs)
+        out = fp16_safe_forward(
+            self.fwd_func,
+            input,
+            weight,
+            bias,
+            self.fwd_kwargs,
+            getattr(self, "module_name", self.__class__.__name__),
+        )
         if self.weight_quant and self.use_lora:
-            out_lora = self.fwd_func(input, lora_weight_out, **self.fwd_kwargs)
+            out_lora = fp16_safe_forward(
+                self.fwd_func,
+                input,
+                lora_weight_out,
+                None,
+                self.fwd_kwargs,
+                f"{getattr(self, 'module_name', self.__class__.__name__)}.lora_out",
+            )
             out_lora = out_lora * self.mask
             out = out + out_lora
         out = self.activation_function(out)
 
-        if torch.isnan(out).any():
-            logging.info('nan exist in the activation')
-            import ipdb; ipdb.set_trace()
+        if not torch.isfinite(out).all():
+            raise FloatingPointError(
+                f"Non-finite activation in {getattr(self, 'module_name', self.__class__.__name__)}"
+            )
             
         return out
 
@@ -365,14 +381,19 @@ class QuantCrossAttnLinear(QuantLayer):
                 weight = self._apply_hadamard_weight_rotation(self.weight)
             bias = self.bias
 
-        if weight.dtype == torch.float32 and input.dtype == torch.float16:
-            weight = weight.to(torch.float16)
-
-        out = self.fwd_func(input, weight, bias, **self.fwd_kwargs)
+        out = fp16_safe_forward(
+            self.fwd_func,
+            input,
+            weight,
+            bias,
+            self.fwd_kwargs,
+            getattr(self, "module_name", self.__class__.__name__),
+        )
         out = self.activation_function(out)
 
-        if torch.isnan(out).any():
-            logging.info('nan exist in the activation')
-            import ipdb; ipdb.set_trace()
+        if not torch.isfinite(out).all():
+            raise FloatingPointError(
+                f"Non-finite activation in {getattr(self, 'module_name', self.__class__.__name__)}"
+            )
 
         return out

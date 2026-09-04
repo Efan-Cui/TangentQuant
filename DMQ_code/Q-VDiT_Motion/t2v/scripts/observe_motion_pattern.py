@@ -61,6 +61,11 @@ def parse_args():
         help="Comma-separated 0-based denoising iteration indices. Default: 9 evenly spaced steps.",
     )
     parser.add_argument("--feature_dtype", default="fp16", choices=["fp16", "bf16", "fp32"])
+    parser.add_argument(
+        "--disable_features",
+        action="store_true",
+        help="Do not attach block hooks. Useful for the state/tangent validation experiments.",
+    )
     parser.add_argument("--save_latents", action="store_true", help="Save scheduler-updated x_{t-1} latents.")
     parser.add_argument("--save_videos", action="store_true", help="Decode and save final generated videos.")
     parser.add_argument(
@@ -83,6 +88,11 @@ def parse_args():
     parser.add_argument("--fp_ratio", type=float, default=1.0)
     parser.add_argument("--time_mp_config_weight", default=None)
     parser.add_argument("--time_mp_config_act", default=None)
+    parser.add_argument(
+        "--replay_fp_dir",
+        default=None,
+        help="Quant mode only: evaluate the model on model_input tensors saved by an FP observation run.",
+    )
     return parser.parse_args()
 
 
@@ -343,7 +353,14 @@ def select_guided_eps(raw_model_output, latent_channels, batch_size, cfg_scale):
         raise RuntimeError(f"Expected CFG model output batch >= {2 * batch_size}, got {eps.shape[0]}")
     cond_eps = eps[:batch_size]
     uncond_eps = eps[batch_size : 2 * batch_size]
-    guided_eps = uncond_eps + cfg_scale * (cond_eps - uncond_eps)
+    # Match forward_with_cfg exactly: this OpenSora fork applies CFG only to
+    # the first three channels and keeps the conditional branch for any
+    # remaining latent channels.
+    guided_eps = cond_eps.clone()
+    cfg_channels = min(3, latent_channels)
+    guided_eps[:, :cfg_channels] = uncond_eps[:, :cfg_channels] + cfg_scale * (
+        cond_eps[:, :cfg_channels] - uncond_eps[:, :cfg_channels]
+    )
     return guided_eps.detach()
 
 
@@ -355,7 +372,9 @@ def build_model_args(cfg, device, dtype):
         ar = torch.tensor([[image_size[0] / image_size[1]]], device=device, dtype=dtype).repeat(cfg.batch_size, 1)
         model_args["data_info"] = dict(ar=ar, hw=hw)
     if cfg.get("precompute_text_embeds", None) is not None:
-        model_args["precompute_text_embeds"] = torch.load(cfg.precompute_text_embeds)
+        # The cached embeddings were serialized from CUDA. Map them to the
+        # active logical device so CUDA_VISIBLE_DEVICES remapping is respected.
+        model_args["precompute_text_embeds"] = torch.load(cfg.precompute_text_embeds, map_location=device)
     return model_args
 
 
@@ -410,11 +429,174 @@ def save_index(index_rows, outdir):
         writer.writerows(index_rows)
 
 
+def observation_tensor_dir(path):
+    candidate = os.path.join(path, "tensors")
+    return candidate if os.path.isdir(candidate) else path
+
+
+def discover_observation_artifacts(path):
+    import glob
+
+    artifacts = {}
+    index_path = os.path.join(path, "artifacts_index.csv")
+    if os.path.isfile(index_path):
+        with open(index_path, newline="") as f:
+            artifact_paths = [row["artifact_path"] for row in csv.DictReader(f)]
+    else:
+        pattern = os.path.join(observation_tensor_dir(path), "sample_*.pt")
+        artifact_paths = sorted(glob.glob(pattern))
+    for artifact_path in artifact_paths:
+        artifact = torch.load(artifact_path, map_location="cpu")
+        artifacts[int(artifact["prompt_id"])] = (artifact_path, artifact)
+    return artifacts
+
+
+def scalar_timestep(value):
+    if torch.is_tensor(value):
+        value = value.reshape(-1)[0].item()
+    return int(value)
+
+
+def replay_fp_inputs(
+    args,
+    cfg,
+    model,
+    text_encoder,
+    vae,
+    model_args_base,
+    prompts,
+    group_by_id,
+    group_by_text,
+    step_set,
+    cfg_scale,
+    feature_dtype,
+    device,
+    dtype,
+    bit_label,
+    tensor_dir,
+):
+    """Run a quantized model on the exact z_t tensors observed from FP16."""
+    from opensora.schedulers.iddpm import forward_with_cfg
+
+    fp_artifacts = discover_observation_artifacts(args.replay_fp_dir)
+    if not fp_artifacts:
+        raise RuntimeError(f"No sample_*.pt artifacts found under --replay_fp_dir={args.replay_fp_dir}")
+
+    index_rows = []
+    for start in range(0, len(prompts), cfg.batch_size):
+        batch_prompts = prompts[start : start + cfg.batch_size]
+        prompt_ids = list(range(start, start + len(batch_prompts)))
+        missing = [prompt_id for prompt_id in prompt_ids if prompt_id not in fp_artifacts]
+        if missing:
+            raise RuntimeError(f"FP replay artifacts are missing prompt ids: {missing}")
+
+        sources = [fp_artifacts[prompt_id] for prompt_id in prompt_ids]
+        for prompt_id, prompt, (_, source) in zip(prompt_ids, batch_prompts, sources):
+            if source.get("prompt_text") != prompt:
+                raise RuntimeError(
+                    f"Prompt mismatch for id={prompt_id}: current={prompt!r}, FP artifact={source.get('prompt_text')!r}"
+                )
+            if "model_input" not in source:
+                raise RuntimeError(
+                    f"FP artifact for prompt_id={prompt_id} has no model_input. "
+                    "Re-run FP collection with the updated observer first."
+                )
+
+        common_steps = set(map(int, sources[0][1]["step_indices"]))
+        for _, source in sources[1:]:
+            common_steps.intersection_update(map(int, source["step_indices"]))
+        selected_steps = sorted(common_steps.intersection(step_set))
+        if not selected_steps:
+            raise RuntimeError("No requested denoising steps overlap the FP replay artifacts")
+
+        source_step_maps = [
+            {int(step): idx for idx, step in enumerate(source["step_indices"])} for _, source in sources
+        ]
+        model_kwargs = prepare_text_args(text_encoder, batch_prompts, (start, start + len(batch_prompts)), model_args_base)
+        eps_by_prompt = [[] for _ in batch_prompts]
+        inputs_by_prompt = [[] for _ in batch_prompts]
+        model_timesteps = []
+
+        with torch.no_grad():
+            for step in selected_steps:
+                fp_inputs = []
+                source_timesteps = []
+                for (_, source), step_map in zip(sources, source_step_maps):
+                    source_idx = step_map[step]
+                    fp_inputs.append(source["model_input"][source_idx])
+                    values = source.get("model_timesteps", source.get("scheduler_timesteps"))
+                    if values is None:
+                        raise RuntimeError("FP replay artifact contains neither model_timesteps nor scheduler_timesteps")
+                    source_timesteps.append(scalar_timestep(values[source_idx]))
+                if len(set(source_timesteps)) != 1:
+                    raise RuntimeError(f"Inconsistent FP timesteps at denoising step {step}: {source_timesteps}")
+
+                half = torch.stack(fp_inputs, dim=0).to(device=device, dtype=dtype)
+                x = torch.cat([half, half], dim=0)
+                timestep = torch.full(
+                    (2 * len(batch_prompts),), source_timesteps[0], device=device, dtype=torch.long
+                )
+                _guided, raw = forward_with_cfg(
+                    model,
+                    x,
+                    timestep,
+                    cfg_scale=cfg_scale,
+                    return_trajectory=True,
+                    **model_kwargs,
+                )
+                eps = select_guided_eps(raw, vae.out_channels, len(batch_prompts), cfg_scale)
+                eps = eps.to("cpu", dtype=feature_dtype).contiguous()
+                half_cpu = half.to("cpu", dtype=feature_dtype).contiguous()
+                for local_idx in range(len(batch_prompts)):
+                    eps_by_prompt[local_idx].append(eps[local_idx])
+                    inputs_by_prompt[local_idx].append(half_cpu[local_idx])
+                model_timesteps.append(source_timesteps[0])
+
+        for local_idx, (prompt_id, prompt) in enumerate(zip(prompt_ids, batch_prompts)):
+            motion_group = group_by_id.get(prompt_id, group_by_text.get(prompt, "unknown"))
+            artifact = {
+                "prompt_id": prompt_id,
+                "prompt_text": prompt,
+                "motion_group": motion_group,
+                "seed": cfg.seed,
+                "batch_seed": cfg.seed + start,
+                "bit": bit_label,
+                "mode": args.mode,
+                "trajectory_kind": "fp_input_replay",
+                "replay_fp_dir": os.path.abspath(args.replay_fp_dir),
+                "step_indices": selected_steps,
+                "scheduler_timesteps": model_timesteps,
+                "model_timesteps": model_timesteps,
+                "layers": [],
+                "model_input": torch.stack(inputs_by_prompt[local_idx], dim=0),
+                "epsilon": torch.stack(eps_by_prompt[local_idx], dim=0),
+                "features": {},
+            }
+            artifact_path = os.path.join(tensor_dir, f"sample_{prompt_id:05d}.pt")
+            torch.save(artifact, artifact_path)
+            index_rows.append(
+                {
+                    "prompt_id": prompt_id,
+                    "prompt_text": prompt,
+                    "motion_group": motion_group,
+                    "seed": cfg.seed,
+                    "bit": bit_label,
+                    "artifact_path": artifact_path,
+                    "video_path": "",
+                }
+            )
+    return index_rows
+
+
 def main():
     args = parse_args()
     cfg = merge_runtime_config(args)
     if cfg.sampler != "ddim":
         raise ValueError("Observation collection currently requires DDIM sampler because it records per-step outputs.")
+    if args.replay_fp_dir is not None and args.mode != "quant":
+        raise ValueError("--replay_fp_dir is only valid with --mode quant")
+    if args.replay_fp_dir is not None and args.save_videos:
+        raise ValueError("FP-input replay does not form a sampling trajectory; generate videos in a separate free-run job")
 
     os.makedirs(args.outdir, exist_ok=True)
     tensor_dir = os.path.join(args.outdir, "tensors")
@@ -429,6 +611,7 @@ def main():
     set_random_seed(seed=cfg.seed)
 
     scheduler, model, text_encoder, vae, latent_size = build_base_components(cfg, device, dtype)
+    num_sampling_steps = int(scheduler.num_timesteps)
     if args.save_videos and args.vae_micro_batch_size is not None and hasattr(vae, "micro_batch_size"):
         vae.micro_batch_size = args.vae_micro_batch_size
     quant_info = {}
@@ -436,7 +619,7 @@ def main():
         model, quant_info = build_quant_model(model, args, dtype)
 
     inner_model = model.model if args.mode == "quant" else model
-    layers = parse_int_list(args.layers)
+    layers = [] if args.disable_features else parse_int_list(args.layers)
     if layers is None:
         layers = sorted(set([0, inner_model.depth // 2, inner_model.depth - 1]))
     for layer in layers:
@@ -461,6 +644,51 @@ def main():
     cfg_scale = float(cfg.scheduler["cfg_scale"])
     bit_label = args.bit_label or ("FP" if args.mode == "fp" else "QUANT")
 
+    if args.replay_fp_dir is not None:
+        index_rows = replay_fp_inputs(
+            args=args,
+            cfg=cfg,
+            model=model,
+            text_encoder=text_encoder,
+            vae=vae,
+            model_args_base=model_args_base,
+            prompts=prompts,
+            group_by_id=group_by_id,
+            group_by_text=group_by_text,
+            step_set=step_set,
+            cfg_scale=cfg_scale,
+            feature_dtype=feature_dtype,
+            device=device,
+            dtype=dtype,
+            bit_label=bit_label,
+            tensor_dir=tensor_dir,
+        )
+        save_index(index_rows, args.outdir)
+        metadata = {
+            "mode": args.mode,
+            "bit": bit_label,
+            "trajectory_kind": "fp_input_replay",
+            "replay_fp_dir": os.path.abspath(args.replay_fp_dir),
+            "config": args.config,
+            "ckpt_path": args.ckpt_path,
+            "prompt_path": cfg.prompt_path,
+            "prompt_groups": args.prompt_groups,
+            "seed": cfg.seed,
+            "batch_size": cfg.batch_size,
+            "num_videos": len(prompts),
+            "sampler": cfg.sampler,
+            "cfg_scale": cfg_scale,
+            "num_sampling_steps": num_sampling_steps,
+            "step_indices": step_indices,
+            "scheduler_timesteps": scheduler_timesteps,
+            "layers": [],
+            "feature_dtype": args.feature_dtype,
+            "quant": quant_info,
+        }
+        with open(os.path.join(args.outdir, "metadata.json"), "w") as f:
+            json.dump(metadata, f, indent=2)
+        return
+
     tracer = FeatureTracer(inner_model, layers, feature_dtype)
     index_rows = []
     from opensora.schedulers.iddpm import forward_with_cfg
@@ -479,14 +707,38 @@ def main():
             init_noise = torch.randn(batch_size, *z_size, device=device)
             z = torch.cat([init_noise, init_noise], 0)
             model_kwargs = prepare_text_args(text_encoder, batch_prompts, (start, start + batch_size), model_args_base)
-            forward = partial(forward_with_cfg, model, cfg_scale=cfg_scale, return_trajectory=True)
 
             eps_steps = []
+            model_input_steps = []
+            actual_model_timesteps = []
             latent_prev_steps = []
             feature_steps = {str(layer): [] for layer in layers}
             kept_step_indices = []
             kept_scheduler_timesteps = []
             final = None
+            forward_call_index = 0
+
+            def traced_forward(model_for_forward, x, timestep, **kwargs):
+                nonlocal forward_call_index
+                if forward_call_index in step_set:
+                    model_input_steps.append(
+                        x[:batch_size].detach().to("cpu", dtype=feature_dtype).contiguous()
+                    )
+                    actual_model_timesteps.append(scalar_timestep(timestep))
+                forward_call_index += 1
+                return forward_with_cfg(
+                    model_for_forward,
+                    x,
+                    timestep,
+                    cfg_scale=cfg_scale,
+                    return_trajectory=True,
+                    **kwargs,
+                )
+
+            # This repository's DDIM loop reads model.args[0] to inspect the
+            # underlying QuantModel. Preserve the functools.partial interface
+            # used by scheduler.sample while still tracing the FP model input.
+            forward = partial(traced_forward, model)
 
             iterator = scheduler.ddim_sample_loop_progressive(
                 forward,
@@ -519,6 +771,11 @@ def main():
                 raise RuntimeError("Sampling loop produced no outputs")
 
             eps_tensor = torch.stack(eps_steps, dim=0)
+            model_input_tensor = torch.stack(model_input_steps, dim=0)
+            if len(model_input_steps) != len(kept_step_indices):
+                raise RuntimeError(
+                    f"Captured {len(model_input_steps)} model inputs for {len(kept_step_indices)} kept outputs"
+                )
             latent_tensor = torch.stack(latent_prev_steps, dim=0) if args.save_latents else None
             feature_tensors = {layer: torch.stack(values, dim=0) for layer, values in feature_steps.items()}
 
@@ -533,9 +790,12 @@ def main():
                     "batch_seed": cfg.seed + start,
                     "bit": bit_label,
                     "mode": args.mode,
+                    "trajectory_kind": "free_run",
                     "step_indices": kept_step_indices,
                     "scheduler_timesteps": kept_scheduler_timesteps,
+                    "model_timesteps": actual_model_timesteps,
                     "layers": [str(layer) for layer in layers],
+                    "model_input": model_input_tensor[:, local_idx].contiguous(),
                     "epsilon": eps_tensor[:, local_idx].contiguous(),
                     "features": {layer: tensor[:, local_idx].contiguous() for layer, tensor in feature_tensors.items()},
                 }
@@ -565,6 +825,10 @@ def main():
     finally:
         tracer.close()
 
+    # Persist the tensor index before optional video decoding so a decoding
+    # failure never hides the successfully collected observation tensors.
+    save_index(index_rows, args.outdir)
+
     if args.save_videos:
         final = None
         out = None
@@ -578,21 +842,30 @@ def main():
         feature_steps = None
         feature_tensors = None
         eps_tensor = None
+        model_input_tensor = None
+        model_input_steps = None
         latent_tensor = None
         latent_prev_steps = None
+        # FeatureTracer owns a strong reference to inner_model even after its
+        # hooks are removed. Drop it before VAE decoding to really release DiT.
+        del tracer
         del model, inner_model, text_encoder, scheduler, model_args_base
         gc.collect()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
         for video_latent, video_path in video_jobs:
-            video = vae.decode(video_latent.to(device=device, dtype=dtype))[0]
+            # eval() does not disable autograd. Without no_grad the VAE
+            # retains a large 512x512 decoding graph and can exhaust 48 GB.
+            # Use no_grad rather than inference_mode because save_sample()
+            # performs an in-place clamp on the returned tensor.
+            with torch.no_grad():
+                video = vae.decode(video_latent.to(device=device, dtype=dtype))[0]
             save_sample(video, fps=cfg.fps, save_path=video_path)
             del video, video_latent
             gc.collect()
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
 
-    save_index(index_rows, args.outdir)
     metadata = {
         "mode": args.mode,
         "bit": bit_label,
@@ -605,12 +878,13 @@ def main():
         "num_videos": len(prompts),
         "sampler": cfg.sampler,
         "cfg_scale": cfg_scale,
-        "num_sampling_steps": scheduler.num_timesteps,
+        "num_sampling_steps": num_sampling_steps,
         "step_indices": step_indices,
         "scheduler_timesteps": scheduler_timesteps,
         "layers": layers,
         "feature_dtype": args.feature_dtype,
         "save_latents": args.save_latents,
+        "has_model_inputs": True,
         "quant": quant_info,
     }
     with open(os.path.join(args.outdir, "metadata.json"), "w") as f:

@@ -1,0 +1,1 @@
+Experiment B skipped: --video_dirs must include ['Baseline', 'FP', 'TangentQuant']

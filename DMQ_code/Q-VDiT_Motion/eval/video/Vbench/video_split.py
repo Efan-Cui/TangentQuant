@@ -2,10 +2,10 @@ import os
 import shutil
 
 # Define folder paths
-base_dir = "/home/cuiyifan/data_hw/Exp_data/Q-VDIT/logs_100steps/adaround_tdr_w4a4_lam100"
+base_dir = "/home/maozq/data/cyf_data/Exp_data/tangentquant/logs_100steps/viditq_w4a16"
 folder_a = f"{base_dir}/generated_videos_opensora"  # 原始生成视频目录
 folder_b = f"{base_dir}/processed_videos"           # 整理后的输出根目录
-folder_txt = './t2v/assets/texts/vbench_prompt'    #VBench prompt 名称文件目录
+folder_txt = '/home/maozq/data/cyf_data/exp_code/TangentQuant/DMQ_code/Q-VDiT_Motion/t2v/assets/texts/vbench_prompt'    #VBench prompt 名称文件目录
 
 # Define subfolder paths
 subfolders = ['subject_consistency', 'overall_consistency', 'scene']

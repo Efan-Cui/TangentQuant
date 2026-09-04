@@ -1,0 +1,20 @@
+{
+  "data_status": "REAL_CACHED_TENSORS",
+  "prompt_id": 0,
+  "prompt_text": "A soaring drone footage captures the majestic beauty of a coastal cliff, its red and yellow stratified rock faces rich in color and against the vibrant turquoise of the sea. Seabirds can be seen taking flight around the cliff's precipices. As the drone slowly moves from different angles, the changing sunlight casts shifting shadows that highlight the rugged textures of the cliff and the surrounding calm sea. The water gently laps at the rock base and the greenery that clings to the top of the cliff, and the scene gives a sense of peaceful isolation at the fringes of the ocean. The video captures the essence of pristine natural beauty untouched by human structures.",
+  "denoising_step": 87,
+  "scheduler_timestep": 121,
+  "epsilon_shape": [
+    4,
+    16,
+    64,
+    64
+  ],
+  "fp16_artifact": "/home/maozq/data/cyf_data/Exp_data/tangentquant/tangent_validation_abc_n10/fp16/tensors/sample_00000.pt",
+  "baseline_artifact": "/home/maozq/data/cyf_data/Exp_data/tangentquant/tangent_validation_abc_n10/baseline_replay/tensors/sample_00000.pt",
+  "tangentquant_artifact": "/home/maozq/data/cyf_data/Exp_data/tangentquant/tangent_validation_abc_n10/tangent_replay/tensors/sample_00000.pt",
+  "png": "/home/maozq/data/cyf_data/exp_code/TangentQuant/DMQ_code/Q-VDiT_Motion/real_figures/framewise_error_curves/framewise_state_tangent_error_p00_s087.png",
+  "pdf": "/home/maozq/data/cyf_data/exp_code/TangentQuant/DMQ_code/Q-VDiT_Motion/real_figures/framewise_error_curves/framewise_state_tangent_error_p00_s087.pdf",
+  "state_csv": "/home/maozq/data/cyf_data/exp_code/TangentQuant/DMQ_code/Q-VDiT_Motion/real_figures/framewise_error_curves/framewise_state_tangent_error_p00_s087_state.csv",
+  "tangent_csv": "/home/maozq/data/cyf_data/exp_code/TangentQuant/DMQ_code/Q-VDiT_Motion/real_figures/framewise_error_curves/framewise_state_tangent_error_p00_s087_tangent.csv"
+}

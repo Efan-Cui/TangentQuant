@@ -4,9 +4,9 @@ set -x
 
 current_time=$(date +"%Y%m%d%H%M%S")
 JSON="./vbench/VBench_full_info.json"  #JSON：VBench 的 full info json 路径
-VIDEO_PATH="/home/cuiyifan/data_hw/Exp_data/Q-VDIT/logs_100steps/adaround_tdr_w4a4_lam25/processed_videos" # VIDEO_PATH：你上一步整理后的 processed_videos 目录
+VIDEO_PATH="/home/maozq/data/cyf_data/Exp_data/tangentquant/logs_100steps/viditq_w4a16/processed_videos" # VIDEO_PATH：你上一步整理后的 processed_videos 目录
 # OUTPUT="/root/user-data/cyf_data/Exp_data/evaluation_results/opensorav2/qvdit_w4a6/w4a6_${current_time}" # OUTPUT：评估结果输出目录
-OUTPUT="/home/cuiyifan/data_hw/Exp_data/evaluation_results/adaround_tdr_w4a4_lam25/w4a4_${current_time}" # OUTPUT：评估结果输出目录
+OUTPUT="/home/maozq/data/cyf_data/Exp_data/tangentquant/evaluation_results/viditq_w4a16/w4a4_${current_time}" # OUTPUT：评估结果输出目录
 PRECISION_DIR="$(dirname "$VIDEO_PATH")"
 METHOD_DIR="$(dirname "$(dirname "$PRECISION_DIR")")"
 METHOD_TAG="${METHOD_TAG:-$(basename "$METHOD_DIR")}"

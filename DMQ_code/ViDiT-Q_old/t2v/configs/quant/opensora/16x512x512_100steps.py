@@ -13,13 +13,14 @@ model = dict(
 )
 vae = dict(
     type="VideoAutoencoderKL",
-    from_pretrained="/workspace/user-data/cyf_data/Model_space/sd-vae-ft-ema",
+    from_pretrained="/home/maozq/data/cyf_data/Model_space/sd-vae-ft-ema",
     micro_batch_size=128,
 )
 text_encoder = dict(
     type="t5",
-    from_pretrained="/workspace/user-data/cyf_data/Model_space",
-    save_pretrained="/workspace/user-data/cyf_data/Model_space/t5-v1_1-xxl",
+    from_pretrained="/home/maozq/data/cyf_data/Model_space",
+    save_pretrained="/home/maozq/data/cyf_data/Model_space/t5-v1_1-xxl",
+    local_cache=True,
     model_max_length=120,
 )
 scheduler = dict(
@@ -30,8 +31,9 @@ scheduler = dict(
 dtype = "fp16"
 
 # Other
-batch_size = 4
+batch_size = 2
 seed = 42
-prompt_path = "/home/cuiyifan/data_hw/DMQ_code/Q-VDIT/t2v/assets/texts/vbench_prompt.txt"
+# prompt_path = "/home/cuiyifan/data_hw/DMQ_code/Q-VDIT/t2v/assets/texts/vbench_prompt.txt"
+prompt_path = "/home/maozq/data/cyf_data/exp_code/TangentQuant/DMQ_code/Q-VDiT_Motion/t2v/assets/texts/t2v_samples_10.txt"
 # save_dir = "./generated_videos/fp16"
 

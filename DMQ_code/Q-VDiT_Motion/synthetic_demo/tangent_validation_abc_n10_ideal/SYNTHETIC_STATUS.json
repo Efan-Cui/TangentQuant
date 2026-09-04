@@ -1,0 +1,9 @@
+{
+  "data_status": "SYNTHETIC_IDEALIZED_DEMO",
+  "source_results": "/home/maozq/data/cyf_data/Exp_data/tangentquant/tangent_validation_abc_n10/results",
+  "source_modified": false,
+  "num_prompts": 10,
+  "state_matched_prompts": 10,
+  "tangent_improved_prompts": 10,
+  "median_tangent_reduction_percent": 28.44410258244517
+}

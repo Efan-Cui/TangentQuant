@@ -17,7 +17,7 @@ except ImportError:
     BILINEAR = Image.BILINEAR
 
 #CACHE_DIR = os.environ.get('VBENCH_CACHE_DIR')
-CACHE_DIR = "/home/cuiyifan/data_hw/Model_space/vbench_cache"
+CACHE_DIR = "/home/maozq/data/cyf_data/Model_space/vbench_model/vbench_cache"
 if CACHE_DIR is None:
     CACHE_DIR = os.path.join(os.path.expanduser('~'), '.cache', 'vbench')
 

@@ -1,0 +1,29 @@
+{
+  "data_status": "REAL_CACHED_TENSORS",
+  "prompt_id": 0,
+  "prompt_text": "A soaring drone footage captures the majestic beauty of a coastal cliff, its red and yellow stratified rock faces rich in color and against the vibrant turquoise of the sea. Seabirds can be seen taking flight around the cliff's precipices. As the drone slowly moves from different angles, the changing sunlight casts shifting shadows that highlight the rugged textures of the cliff and the surrounding calm sea. The water gently laps at the rock base and the greenery that clings to the top of the cliff, and the scene gives a sense of peaceful isolation at the fringes of the ocean. The video captures the essence of pristine natural beauty untouched by human structures.",
+  "denoising_step": 87,
+  "scheduler_timestep": 121,
+  "frame_index": 8,
+  "epsilon_shape": [
+    4,
+    16,
+    64,
+    64
+  ],
+  "baseline_squared_frobenius": 2770.14208984375,
+  "tangentquant_squared_frobenius": 2815.57373046875,
+  "baseline_frame_nmse": 0.21561602874813998,
+  "tangentquant_frame_nmse": 0.21915223361177846,
+  "baseline_tangent_squared_frobenius": 5174.01806640625,
+  "tangentquant_tangent_squared_frobenius": 5184.556640625,
+  "baseline_tangent_nmse": 0.18455904652033972,
+  "tangentquant_tangent_nmse": 0.18493496117400604,
+  "baseline_artifact": "/home/maozq/data/cyf_data/Exp_data/tangentquant/tangent_validation_abc_n10/baseline_replay/tensors/sample_00000.pt",
+  "tangentquant_artifact": "/home/maozq/data/cyf_data/Exp_data/tangentquant/tangent_validation_abc_n10/tangent_replay/tensors/sample_00000.pt",
+  "fp16_artifact": "/home/maozq/data/cyf_data/Exp_data/tangentquant/tangent_validation_abc_n10/fp16/tensors/sample_00000.pt",
+  "png": "/home/maozq/data/cyf_data/exp_code/TangentQuant/DMQ_code/Q-VDiT_Motion/real_figures/single_frame_error/single_frame_state_error_p00_s087_f08.png",
+  "pdf": "/home/maozq/data/cyf_data/exp_code/TangentQuant/DMQ_code/Q-VDiT_Motion/real_figures/single_frame_error/single_frame_state_error_p00_s087_f08.pdf",
+  "tangent_png": "/home/maozq/data/cyf_data/exp_code/TangentQuant/DMQ_code/Q-VDiT_Motion/real_figures/single_frame_error/single_frame_tangent_error_p00_s087_f08_to_f09.png",
+  "tangent_pdf": "/home/maozq/data/cyf_data/exp_code/TangentQuant/DMQ_code/Q-VDiT_Motion/real_figures/single_frame_error/single_frame_tangent_error_p00_s087_f08_to_f09.pdf"
+}
