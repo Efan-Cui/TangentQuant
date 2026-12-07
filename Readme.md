@@ -1,4 +1,4 @@
-<h1 align="center">[AAAI'2027] TangentQuant: Quantize Dynamics, Not States — Tangent-Preserving Quantization for Video Diffusion Transformers</h1>
+<h1 align="center">[AAAI'2027] Quantize Dynamics, Not States: Tangent-Preserving Quantization for Video Diffusion Transformers</h1>
 
 <p align="center">
   <a href="https://efan-cui.github.io/projects/tangentquant/"><img src="https://img.shields.io/badge/🌐%20Project-TangentQuant-007ec6" alt="Project Page"></a>
