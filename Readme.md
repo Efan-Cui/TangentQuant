@@ -15,9 +15,9 @@
 ---
 
 ## News
-- **[AAAI 2027]** 🎉 Our paper **TangentQuant** has been accepted by **AAAI 2027**!
-- **[Project Page]** The [project page](https://efan-cui.github.io/projects/tangentquant/) is now live.
-- **[Code]** 🚧 **Code is coming soon.** Stay tuned!
+- **[2026-12-1]** 🎉 Our paper **TangentQuant** has been accepted by **AAAI 2027**!
+- **[2026-12-1]** 🌐 The [project page](https://efan-cui.github.io/projects/tangentquant/) is now live.
+- **[2026-12-1]** 🚧 **Code is coming soon.** Stay tuned!
 
 ---
 
