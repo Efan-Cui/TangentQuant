@@ -1,14 +1,11 @@
-# TangentQuant: Quantize Dynamics, Not States — Tangent-Preserving Quantization for Video Diffusion Transformers (AAAI 2027)
+<h1 align="center">[AAAI'2027] TangentQuant: Quantize Dynamics, Not States — Tangent-Preserving Quantization for Video Diffusion Transformers</h1>
 
-<p align="left">
+<p align="center">
   <a href="https://efan-cui.github.io/projects/tangentquant/"><img src="https://img.shields.io/badge/🌐%20Project-TangentQuant-007ec6" alt="Project Page"></a>
   <!-- TODO: Replace # with your arXiv link once available -->
   <a href="#"><img src="https://img.shields.io/badge/Paper-arXiv-b31b1b?logo=arxiv&logoColor=white" alt="Paper arXiv (Coming Soon)"></a>
   <img src="https://img.shields.io/badge/Conference-AAAI%202027-4b44ce" alt="AAAI 2027">
 </p>
-
-> **Official implementation of *"Quantize Dynamics, Not States: Tangent-Preserving Quantization for Video Diffusion Transformers"***  
-> Bo-Wen Zhang, Yifan Cui, Xiaobin Zhu, Shuo Huang, Jihong Zhang, Xu-Cheng Yin
 
 **TangentQuant** is a post-training weight quantization framework for video diffusion Transformers (DiTs). Instead of calibrating low-bit models on isolated states alone, TangentQuant preserves discrete temporal tangents (adjacent-frame differences in full-model denoising responses) to maintain temporal consistency and motion fidelity while compressing model weights.
 
