@@ -35,13 +35,6 @@ Click any figure to open its PDF.
 
 [![TangentQuant video results, VBench scores, memory reduction, and latency speedup](assets/previews/Overview_of_TangentQuant.png)](assets/Overview_of_TangentQuant.pdf)
 
-<details>
-<summary>Alternate teaser layout</summary>
-
-[![Alternate layout of the TangentQuant teaser](assets/previews/teaser.png)](assets/teaser.pdf)
-
-</details>
-
 ## Method Overview
 
 [![State–dynamics mismatch, tangent lattice construction, and denoising-guided projection](assets/previews/Overview_TangentQuant.png)](assets/Overview_TangentQuant.pdf)
