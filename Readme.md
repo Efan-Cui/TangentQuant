@@ -30,13 +30,31 @@
 ---
 
 ## Teaser
-![Teaser Figure](assets/tanQuant-teaser.png)
+
+Click any figure to open its PDF.
+
+[![TangentQuant video results, VBench scores, memory reduction, and latency speedup](assets/previews/Overview_of_TangentQuant.png)](assets/Overview_of_TangentQuant.pdf)
+
+<details>
+<summary>Alternate teaser layout</summary>
+
+[![Alternate layout of the TangentQuant teaser](assets/previews/teaser.png)](assets/teaser.pdf)
+
+</details>
 
 ## Method Overview
-![TangentQuant Overview](assets/tangentquant_overrview.png)
+
+[![State–dynamics mismatch, tangent lattice construction, and denoising-guided projection](assets/previews/Overview_TangentQuant.png)](assets/Overview_TangentQuant.pdf)
 
 ## Qualitative Comparison
-![Qualitative Comparison](assets/quant_compare.png)
+
+[![Video frames from FP16 and quantized models at W4A4 and W4A6](assets/previews/quant_compare.png)](assets/quant_compare.pdf)
+
+## Denoising Response Analysis
+
+[![Framewise state reconstruction and temporal-difference errors](assets/previews/framewise_response_errors.png)](assets/framewise_response_errors.pdf)
+
+[![Tangent error and tangent magnitude ratio across denoising steps](assets/previews/timestep_tangent_fidelity.png)](assets/timestep_tangent_fidelity.pdf)
 
 ---
 
