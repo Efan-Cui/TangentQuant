@@ -1,6 +1,0 @@
-colossalai
-gdown
-mmengine
-pre-commit
-av
-wandb
