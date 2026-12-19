@@ -166,7 +166,8 @@ figcaption {
   background: var(--surface);
 }
 
-.section { padding: clamp(42px, 6vw, 76px) 0; }
+.section { padding-top: clamp(42px, 6vw, 76px); }
+.results { padding-bottom: clamp(42px, 6vw, 76px); }
 
 h2 {
   margin: 0 0 22px;
@@ -266,6 +267,7 @@ h3 {
   text-align: center;
 }
 
+#qualitative { margin: 44px 0 14px; text-align: center; }
 .video-comparison h3 { margin-bottom: 14px; }
 
 .video-player { position: relative; }
@@ -301,11 +303,12 @@ h3 {
   background: #000;
 }
 
-.benchmarks,
 .analysis,
 .calibration { margin-top: 44px; }
 
+.analysis h3,
 .results h3 { font-size: 1.28rem; }
+.analysis p,
 .results p { color: var(--body); }
 .results .metric-note { color: var(--muted); font-size: 0.92rem; }
 
