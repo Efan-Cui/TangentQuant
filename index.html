@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="TangentQuant preserves adjacent-frame denoising dynamics for low-bit video diffusion Transformers.">
+  <meta name="citation_title" content="Quantize Dynamics, Not States: Tangent-Preserving Quantization for Video Diffusion Transformers">
+  <meta name="citation_author" content="Zhang, Bo-Wen">
+  <meta name="citation_author" content="Cui, Yifan">
+  <meta name="citation_author" content="Zhu, Xiaobin">
+  <meta name="citation_author" content="Huang, Shuo">
+  <meta name="citation_author" content="Zhang, Jihong">
+  <meta name="citation_author" content="Yin, Xu-Cheng">
+  <title>TangentQuant | AAAI-27</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg width="0" height="0" class="icon-definitions" aria-hidden="true">
+    <!-- File PDF from Font Awesome Free 5.15.4 by Fonticons, Inc. (https://fontawesome.com/), licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). -->
+    <symbol id="icon-pdf" viewBox="0 0 384 512">
+      <path fill="currentColor" d="M181.9 256.1c-5-16-4.9-46.9-2-46.9 8.4 0 7.6 36.9 2 46.9zm-1.7 47.2c-7.7 20.2-17.3 43.3-28.4 62.7 18.3-7 39-17.2 62.9-21.9-12.7-9.6-24.9-23.4-34.5-40.8zM86.1 428.1c0 .8 13.2-5.4 34.9-40.2-6.7 6.3-29.1 24.5-34.9 40.2zM248 160h136v328c0 13.3-10.7 24-24 24H24c-13.3 0-24-10.7-24-24V24C0 10.7 10.7 0 24 0h200v136c0 13.2 10.8 24 24 24zm-8 171.8c-20-12.2-33.3-29-42.7-53.8 4.5-18.5 11.6-46.6 6.2-64.2-4.7-29.4-42.4-26.5-47.8-6.8-5 18.3-.4 44.1 8.1 77-11.6 27.6-28.7 64.6-40.8 85.8-.1 0-.1.1-.2.1-27.1 13.9-73.6 44.5-54.5 68 5.6 6.9 16 10 21.5 10 17.9 0 35.7-18 61.1-61.8 25.8-8.5 54.1-19.1 79-23.2 21.7 11.8 47.1 19.5 64 19.5 29.2 0 31.2-32 19.7-43.4-13.9-13.6-54.3-9.7-73.6-7.2zM377 105L279 7c-4.5-4.5-10.6-7-17-7h-6v128h128v-6.1c0-6.3-2.5-12.4-7-16.9zm-74.1 255.3c4.1-2.7-2.5-11.9-42.8-9 37.1 15.8 42.8 9 42.8 9z"/>
+    </symbol>
+    <!-- GitHub mark from Primer Octicons. -->
+    <symbol id="icon-github" viewBox="0 0 16 16">
+      <path fill="currentColor" d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/>
+    </symbol>
+  </svg>
+  <header class="hero shell">
+    <h1><span>Quantize Dynamics, Not States:</span>
+      <span>Tangent-Preserving Quantization for Video Diffusion Transformers</span></h1>
+    <ul class="authors" aria-label="Authors">
+      <li>
+        Bo-Wen Zhang<sup>1</sup>
+        <a class="author-email" href="mailto:bowenzhang@ustb.edu.cn">bowenzhang@ustb.edu.cn</a>
+      </li>
+      <li>
+        Yifan Cui<sup>1</sup>
+        <a class="author-email" href="mailto:yifan.cui@xs.ustb.edu.cn">yifan.cui@xs.ustb.edu.cn</a>
+      </li>
+      <li>
+        Xiaobin Zhu<sup>1,*</sup>
+        <a class="author-email" href="mailto:zhuxiaobin@ustb.edu.cn">zhuxiaobin@ustb.edu.cn</a>
+      </li>
+      <li>
+        Shuo Huang<sup>2</sup>
+        <a class="author-email" href="mailto:shuoshuang@tencent.com">shuoshuang@tencent.com</a>
+      </li>
+      <li>
+        Jihong Zhang<sup>2</sup>
+        <a class="author-email" href="mailto:jihongzhang@tencent.com">jihongzhang@tencent.com</a>
+      </li>
+      <li>
+        Xu-Cheng Yin<sup>1</sup>
+        <a class="author-email" href="mailto:xuchengyin@ustb.edu.cn">xuchengyin@ustb.edu.cn</a>
+      </li>
+    </ul>
+    <ul class="affiliations" aria-label="Affiliations">
+      <li><sup>1</sup> University of Science and Technology Beijing</li>
+      <li><sup>2</sup> Tencent Hunyuan AI Data</li>
+    </ul>
+    <p class="corresponding">* Corresponding author</p>
+    <p class="venue"><i>Proceedings of the 41st Annual AAAI Conference on Artificial Intelligence (AAAI-27)</i></p>
+    <nav class="resources" aria-label="Project resources">
+      <span class="pill" role="link" aria-disabled="true">
+        <svg aria-hidden="true"><use href="#icon-pdf"/></svg> Paper
+      </span>
+      <span class="pill" role="link" aria-disabled="true">
+        <svg aria-hidden="true"><use href="#icon-github"/></svg> Code
+      </span>
+      <span class="pill" role="link" aria-disabled="true">
+        <svg aria-hidden="true"><use href="#icon-pdf"/></svg> Poster
+      </span>
+      <span class="pill" role="link" aria-disabled="true">
+        <svg aria-hidden="true"><use href="#icon-pdf"/></svg> Slides
+      </span>
+    </nav>
+  </header>
+
+  <main>
+    <figure class="teaser shell">
+      <a class="figure-link" href="media/teaser.webp" aria-label="View the full-size teaser figure">
+        <img src="media/teaser.webp" width="2800" height="727" fetchpriority="high"
+             alt="Snowy forest video frames at FP16, W4A6 and W4A4, with generation quality and inference efficiency comparisons.">
+      </a>
+      <figcaption>TangentQuant preserves how denoising responses change between frames, improving temporal consistency under W4A6 and W4A4 quantization.</figcaption>
+    </figure>
+
+    <section class="abstract">
+      <div class="reading-width">
+        <h2>Abstract</h2>
+        <p>
+          Post-training quantization for video diffusion Transformers remains largely state-centric, calibrating low-bit models to match full-precision weights, activations, or denoising outputs at sampled states.
+          Yet state fidelity does not guarantee dynamic fidelity: small pointwise errors may fluctuate across frames, corrupting denoising-response evolution and causing flicker, motion drift, and scene inconsistency.
+          This mismatch is structural, because sampling updates propagate frame-wise response differences into subsequent latent dynamics.
+          We propose <strong>TangentQuant</strong>, a two-stage framework built on a simple principle: <em>quantize dynamics, not states alone</em>.
+          It preserves discrete temporal tangents, defined as adjacent-frame differences in full-model denoising responses.
+          Tangent Lattice Construction calibrates scales with a joint state-and-tangent objective, making motion-sensitive variations representable before rounding.
+          Denoising-Guided Projection then fixes the grid and applies AdaRound-style weight rounding with full-DiT output reconstruction.
+          Across Open-Sora 1.0 and 2.0, TangentQuant consistently improves generation quality, temporal consistency, and FP16 fidelity.
+          Under W4A4 on Open-Sora 1.0, it lowers FVD-to-FP16 by 6.6% and raises VBench Overall Consistency by 15.5% over the strongest baseline, while retaining FP16-like motion and low-bit efficiency.
+          These results establish temporal response preservation as a key objective beyond isolated-state reconstruction.
+        </p>
+      </div>
+    </section>
+
+    <section class="section shell">
+      <h2>Method</h2>
+      <figure>
+        <a class="figure-link" href="media/method.webp" aria-label="View the full-size method diagram">
+          <img src="media/method.webp" width="2800" height="1386" loading="lazy" decoding="async"
+               alt="TangentQuant uses adjacent-frame response differences to calibrate a quantization lattice, then optimizes weight rounding on the fixed lattice.">
+        </a>
+        <figcaption>From the state–dynamics mismatch to the two stages of TangentQuant.</figcaption>
+      </figure>
+      <div class="method-stages">
+        <div>
+          <h3>Tangent Lattice Construction</h3>
+          <p>Calibrates quantization scales against full-precision responses and their adjacent-frame differences, making motion-sensitive variations representable on the quantization grid.</p>
+        </div>
+        <div>
+          <h3>Denoising-Guided Projection</h3>
+          <p>Freezes the calibrated scales and optimizes adaptive weight rounding through full-model denoising output reconstruction.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section results shell">
+      <h2>Results</h2>
+      <figure class="comparison">
+        <a class="figure-link" href="media/comparison.webp" aria-label="View the full-size qualitative comparison">
+          <img src="media/comparison.webp" width="2200" height="1818" loading="lazy" decoding="async"
+               alt="Sea turtle frames comparing FP16 with SmoothQuant, QuaRot, ViDiT-Q, Q-VDiT and TangentQuant at W4A4 and W4A6.">
+        </a>
+        <figcaption>Sampled frames from generations with the same prompt, seed, and sampling settings.</figcaption>
+      </figure>
+
+      <div class="benchmarks">
+        <h3>Open-Sora at W4A4</h3>
+        <div class="table-scroll">
+          <table>
+            <caption>VBench Overall Consistency and FVD to FP16. Lower FVD means closer agreement with the FP16 reference.</caption>
+            <thead>
+              <tr><th scope="col">Model</th><th scope="col">Metric</th><th scope="col">Best baseline</th><th scope="col">TangentQuant</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Open-Sora 1.0</th><td>Overall Consistency ↑</td><td>19.71 (Q-VDiT)</td><td><strong>22.76</strong></td></tr>
+              <tr><th scope="row">Open-Sora 1.0</th><td>FVD to FP16 ↓</td><td>2.8860 (Q-VDiT)</td><td><strong>2.6954</strong></td></tr>
+              <tr><th scope="row">Open-Sora 2.0</th><td>Overall Consistency ↑</td><td>25.69 (Q-VDiT)</td><td><strong>26.99</strong></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="efficiency">
+        <h3>Inference efficiency</h3>
+        <p>W4A4 compared with FP16 on an NVIDIA H800 under identical generation settings.</p>
+        <dl>
+          <div><dt>Model memory reduction</dt><dd>3.68×</dd></div>
+          <div><dt>End-to-end speedup</dt><dd>1.83×</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="citation">
+      <div class="reading-width">
+        <div class="citation-heading">
+          <h2>BibTeX</h2>
+          <button id="copy-citation" type="button" hidden>Copy BibTeX</button>
+        </div>
+        <pre tabindex="0"><code id="bibtex">@inproceedings{tangentquant,
+  title = {Quantize Dynamics, Not States: Tangent-Preserving Quantization
+           for Video Diffusion Transformers},
+  author = {Zhang, Bo-Wen and Cui, Yifan and Zhu, Xiaobin and
+            Huang, Shuo and Zhang, Jihong and Yin, Xu-Cheng},
+  booktitle = {Proceedings of the AAAI Conference on Artificial Intelligence},
+  year = {2027}
+}</code></pre>
+        <p id="copy-status" role="status"></p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const copyButton = document.querySelector("#copy-citation");
+    const citation = document.querySelector("#bibtex");
+    const statusMessage = document.querySelector("#copy-status");
+
+    if (navigator.clipboard?.writeText) {
+      copyButton.hidden = false;
+      copyButton.addEventListener("click", async () => {
+        statusMessage.textContent = "";
+
+        try {
+          await navigator.clipboard.writeText(citation.textContent);
+          statusMessage.textContent = "BibTeX copied.";
+        } catch {
+          statusMessage.textContent = "Could not copy. Select the BibTeX text to copy it.";
+        }
+      });
+    }
+  </script>
+</body>
+</html>
