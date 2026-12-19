@@ -498,9 +498,16 @@ pre {
 
   .resources {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: min(300px, 100%);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(360px, 100%);
     margin-inline: auto;
+  }
+
+  .resources .pill {
+    min-width: 0;
+    padding-inline: 4px;
+    gap: 5px;
+    font-size: 0.9rem;
   }
 
   th, td { padding: 8px; }

@@ -11,9 +11,8 @@
   <meta name="citation_author" content="Huang, Shuo">
   <meta name="citation_author" content="Zhang, Jihong">
   <meta name="citation_author" content="Yin, Xu-Cheng">
-  <meta name="citation_pdf_url" content="https://efan-cui.github.io/TangentQuant/media/Quantize_Dynamics__Not_States__Tangent_Preserving_Quantization_for_Video_Diffusion_Transformers%20%281%29.pdf">
   <title>TangentQuant | AAAI-27</title>
-  <link rel="stylesheet" href="styles.css?v=paper-order">
+  <link rel="stylesheet" href="styles.css?v=webp">
 </head>
 <body>
   <svg width="0" height="0" class="icon-definitions" aria-hidden="true">
@@ -61,9 +60,6 @@
     </ul>
     <p class="venue"><i>Proceedings of the 41st Annual AAAI Conference on Artificial Intelligence (AAAI-27)</i></p>
     <nav id="paper" class="resources" aria-label="Project resources">
-      <a class="pill" href="media/Quantize_Dynamics__Not_States__Tangent_Preserving_Quantization_for_Video_Diffusion_Transformers%20%281%29.pdf" target="_blank" rel="noopener">
-        <svg aria-hidden="true"><use href="#icon-pdf"/></svg> Paper
-      </a>
       <span class="pill" role="link" aria-disabled="true">
         <svg aria-hidden="true"><use href="#icon-github"/></svg> Code
       </span>
@@ -78,11 +74,11 @@
 
   <main>
     <figure class="teaser shell">
-      <a class="figure-link" href="media/Overview_of_TangentQuant.pdf" target="_blank" rel="noopener" aria-label="Open overview (PDF, new tab)">
+      <a class="figure-link" href="media/teaser.webp?v=paper" target="_blank" rel="noopener" aria-label="Open overview (full-size image, new tab)">
         <img src="media/teaser.webp?v=paper" width="2800" height="614" fetchpriority="high"
              alt="Snowy forest video frames at FP16, W4A6 and W4A4, with generation quality and inference efficiency comparisons.">
       </a>
-      <figcaption>TangentQuant preserves how denoising responses change between frames, improving temporal consistency under W4A6 and W4A4 quantization. <a href="media/Overview_of_TangentQuant.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+      <figcaption>TangentQuant preserves how denoising responses change between frames, improving temporal consistency under W4A6 and W4A4 quantization.</figcaption>
     </figure>
 
     <section class="abstract">
@@ -106,11 +102,11 @@
     <section class="section shell">
       <h2>Method</h2>
       <figure>
-        <a class="figure-link" href="media/Overview_TangentQuant.pdf" target="_blank" rel="noopener" aria-label="Open method diagram (PDF, new tab)">
+        <a class="figure-link" href="media/method.webp?v=paper" target="_blank" rel="noopener" aria-label="Open method diagram (full-size image, new tab)">
           <img src="media/method.webp?v=paper" width="2800" height="1410" loading="lazy" decoding="async"
                alt="TangentQuant uses adjacent-frame response differences to calibrate a quantization lattice, then optimizes weight rounding on the fixed lattice.">
         </a>
-        <figcaption>From the state–dynamics mismatch to the two stages of TangentQuant. <a href="media/Overview_TangentQuant.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+        <figcaption>From the state–dynamics mismatch to the two stages of TangentQuant.</figcaption>
       </figure>
       <div class="method-stages">
         <div>
@@ -128,18 +124,18 @@
         <p>On Open-Sora 1.0 at W4A4, TangentQuant reduces errors in both individual frames and the differences between adjacent frames.</p>
         <div class="plots">
           <figure>
-            <a class="figure-link" href="media/framewise_response_errors.pdf" target="_blank" rel="noopener">
+            <a class="figure-link" href="media/framewise_response_errors.webp" target="_blank" rel="noopener">
               <img src="media/framewise_response_errors.webp" width="1600" height="665" loading="lazy" decoding="async"
                    alt="State and temporal-difference errors across frames for five quantization methods.">
             </a>
-            <figcaption>TangentQuant has the lowest reconstruction and temporal-difference errors across the sampled frames. <a href="media/framewise_response_errors.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+            <figcaption>TangentQuant has the lowest reconstruction and temporal-difference errors across the sampled frames.</figcaption>
           </figure>
           <figure>
-            <a class="figure-link" href="media/timestep_tangent_fidelity.pdf" target="_blank" rel="noopener">
+            <a class="figure-link" href="media/timestep_tangent_fidelity.webp" target="_blank" rel="noopener">
               <img src="media/timestep_tangent_fidelity.webp" width="1600" height="779" loading="lazy" decoding="async"
                    alt="Tangent error and magnitude ratio with and without the tangent term across denoising steps.">
             </a>
-            <figcaption>With the tangent term, the magnitude ratio stays close to the FP16 reference of 1. Without it, the ratio stays near 0.90. <a href="media/timestep_tangent_fidelity.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+            <figcaption>With the tangent term, the magnitude ratio stays close to the FP16 reference of 1. Without it, the ratio stays near 0.90.</figcaption>
           </figure>
         </div>
       </section>
@@ -312,32 +308,32 @@
         <label for="scene-forest">Snowy forest</label>
 
         <figure id="view-turtle">
-          <a class="figure-link" href="media/quant_compare.pdf" target="_blank" rel="noopener" aria-label="Open sea turtle comparison (PDF, new tab)">
+          <a class="figure-link" href="media/comparison.webp?v=paper" target="_blank" rel="noopener" aria-label="Open sea turtle comparison (full-size image, new tab)">
             <img src="media/comparison.webp?v=paper" width="2200" height="1789" loading="lazy" decoding="async"
                  alt="Sea turtle frames comparing FP16 with SmoothQuant, QuaRot, ViDiT-Q, Q-VDiT and TangentQuant at W4A4 and W4A6.">
           </a>
-          <figcaption>W4A4 and W4A6 with the same prompt, seed, and sampling settings. <a href="media/quant_compare.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+          <figcaption>W4A4 and W4A6 with the same prompt, seed, and sampling settings.</figcaption>
         </figure>
         <figure id="view-sunflowers">
-          <a class="figure-link" href="media/more_qualitative_1.pdf" target="_blank" rel="noopener" aria-label="Open sunflower comparison (PDF, new tab)">
+          <a class="figure-link" href="media/more_qualitative_1.webp" target="_blank" rel="noopener" aria-label="Open sunflower comparison (full-size image, new tab)">
             <img src="media/more_qualitative_1.webp" width="1660" height="1370" loading="lazy" decoding="async"
                  alt="Frames from the sunflower scene comparing FP16 with SmoothQuant, QuaRot, ViDiT-Q, Q-VDiT and TangentQuant at W4A4.">
           </a>
-          <figcaption>The top row shows FP16. The five rows below show W4A4 outputs. <a href="media/more_qualitative_1.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+          <figcaption>The top row shows FP16. The five rows below show W4A4 outputs.</figcaption>
         </figure>
         <figure id="view-field">
-          <a class="figure-link" href="media/more_qualitative_2.pdf" target="_blank" rel="noopener" aria-label="Open golden field comparison (PDF, new tab)">
+          <a class="figure-link" href="media/more_qualitative_2.webp" target="_blank" rel="noopener" aria-label="Open golden field comparison (full-size image, new tab)">
             <img src="media/more_qualitative_2.webp" width="1660" height="1370" loading="lazy" decoding="async"
                  alt="Frames from the golden field scene comparing FP16 with SmoothQuant, QuaRot, ViDiT-Q, Q-VDiT and TangentQuant at W4A4.">
           </a>
-          <figcaption>The top row shows FP16. The five rows below show W4A4 outputs. <a href="media/more_qualitative_2.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+          <figcaption>The top row shows FP16. The five rows below show W4A4 outputs.</figcaption>
         </figure>
         <figure id="view-forest">
-          <a class="figure-link" href="media/more_qualitative_3.pdf" target="_blank" rel="noopener" aria-label="Open snowy forest comparison (PDF, new tab)">
+          <a class="figure-link" href="media/more_qualitative_3.webp" target="_blank" rel="noopener" aria-label="Open snowy forest comparison (full-size image, new tab)">
             <img src="media/more_qualitative_3.webp" width="1660" height="1370" loading="lazy" decoding="async"
                  alt="Frames from the snowy forest scene comparing FP16 with SmoothQuant, QuaRot, ViDiT-Q, Q-VDiT and TangentQuant at W4A4.">
           </a>
-          <figcaption>The top row shows FP16. The five rows below show W4A4 outputs. <a href="media/more_qualitative_3.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+          <figcaption>The top row shows FP16. The five rows below show W4A4 outputs.</figcaption>
         </figure>
       </div>
 
