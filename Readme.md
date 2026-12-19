@@ -4,7 +4,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://efan-cui.github.io/projects/tangentquant/"><img src="https://img.shields.io/badge/🌐%20Project-TangentQuant-007ec6" alt="Project Page"></a>
+  <a href="https://efan-cui.github.io/TangentQuant/"><img src="https://img.shields.io/badge/🌐%20Project-TangentQuant-007ec6" alt="Project Page"></a>
   <!-- TODO: Replace # with your arXiv link once available -->
   <a href="#"><img src="https://img.shields.io/badge/Paper-arXiv-b31b1b?logo=arxiv&logoColor=white" alt="Paper arXiv (Coming Soon)"></a>
   <img src="https://img.shields.io/badge/Conference-AAAI%202027-4b44ce" alt="AAAI 2027">
@@ -16,7 +16,7 @@
 
 ## News
 - **[2026-12-1]** 🎉 Our paper **TangentQuant** has been accepted by **AAAI 2027**!
-- **[2026-12-1]** 🌐 The [project page](https://efan-cui.github.io/projects/tangentquant/) is now live.
+- **[2026-12-1]** 🌐 The [project page](https://efan-cui.github.io/TangentQuant/) is now live.
 - **[2026-12-1]** 🚧 **Code is coming soon.** Stay tuned!
 
 ---
