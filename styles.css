@@ -136,7 +136,7 @@ a.pill:focus-visible { outline: 3px solid #a0a0a0; outline-offset: 2px; }
 
 .teaser { margin-bottom: clamp(32px, 5vw, 62px); }
 
-.figure-link {
+.figure-frame {
   display: block;
   padding: clamp(6px, 1.5vw, 18px);
   border: 1px solid var(--border);
@@ -144,9 +144,10 @@ a.pill:focus-visible { outline: 3px solid #a0a0a0; outline-offset: 2px; }
   background: #fff;
 }
 
-.figure-link:hover { border-color: var(--accent); }
+.figure-frame img,
+.video-player video { -webkit-touch-callout: none; }
 
-.figure-link img {
+.figure-frame img {
   display: block;
   width: 100%;
   height: auto;
@@ -361,7 +362,7 @@ h3 {
   margin-top: 20px;
 }
 
-.plots .figure-link { display: grid; align-items: center; aspect-ratio: 1.9; }
+.plots .figure-frame { display: grid; align-items: center; aspect-ratio: 1.9; }
 .plots figcaption { text-align: left; }
 
 .ablations {
