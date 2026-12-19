@@ -83,12 +83,6 @@ h1 {
   font-size: 0.93rem;
 }
 
-.corresponding {
-  margin: 3px 0 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-}
-
 .venue {
   max-width: 740px;
   margin: 13px auto 0;
@@ -308,7 +302,92 @@ h3 {
   background: #000;
 }
 
-.benchmarks { margin-top: 34px; }
+.benchmarks,
+.analysis,
+.calibration { margin-top: 44px; }
+
+.results h3 { font-size: 1.28rem; }
+.results p { color: var(--body); }
+.results .metric-note { color: var(--muted); font-size: 0.92rem; }
+
+.filters:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin: 20px 0 12px;
+}
+
+.filters label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.filters select {
+  padding: 8px 12px;
+  min-height: 44px;
+  color: var(--accent-dark);
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.results .table-scroll { margin-top: 20px; }
+.results table { font-variant-numeric: tabular-nums; }
+.results caption {
+  position: sticky;
+  left: 0;
+  max-width: calc(100vw - 50px);
+  color: var(--ink);
+  font-weight: 600;
+}
+.results tr > :not(:first-child) { text-align: right; }
+.results tbody th { background: #fff; white-space: nowrap; font-weight: 500; }
+.results tr.highlight > * { background: #eaf3ff; color: var(--accent-dark); font-weight: 700; }
+.results tr > :first-child { position: sticky; left: 0; }
+.results thead th { background: var(--surface); }
+
+.plots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 20px;
+}
+
+.plots .figure-link { display: grid; align-items: center; aspect-ratio: 1.9; }
+.plots figcaption { text-align: left; }
+
+.ablations {
+  margin-top: 32px;
+  border-block: 1px solid var(--border);
+}
+
+.ablations summary {
+  padding-block: 16px;
+  font-weight: 650;
+  color: var(--accent-dark);
+  cursor: pointer;
+}
+
+.ablations .table-scroll { margin-bottom: 24px; }
+
+@media (max-width: 760px) {
+  .plots { grid-template-columns: 1fr; }
+  .results table { font-size: 0.84rem; }
+  .results thead th { line-height: 1.35; vertical-align: bottom; }
+  .results .table-scroll { padding-bottom: 4px; }
+  .results .metric-note::after { content: " Scroll horizontally to see all metrics."; }
+  .results tr > :first-child { box-shadow: 1px 0 var(--border); }
+  .filters:not([hidden]) { gap: 12px; }
+  .filters label { flex-direction: column; align-items: stretch; flex: 1; }
+  .filters select { padding-inline: 5px; }
+}
+
 .table-scroll { overflow-x: auto; }
 
 table {
