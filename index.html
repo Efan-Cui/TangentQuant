@@ -126,13 +126,45 @@
 
     <section class="section results shell">
       <h2>Results</h2>
-      <figure class="comparison">
-        <a class="figure-link" href="media/comparison.webp" aria-label="View the full-size qualitative comparison">
-          <img src="media/comparison.webp" width="2200" height="1818" loading="lazy" decoding="async"
-               alt="Sea turtle frames comparing FP16 with SmoothQuant, QuaRot, ViDiT-Q, Q-VDiT and TangentQuant at W4A4 and W4A6.">
-        </a>
-        <figcaption>Sampled frames from generations with the same prompt, seed, and sampling settings.</figcaption>
-      </figure>
+      <div class="comparison" role="group" aria-label="Qualitative comparisons by scene">
+        <input type="radio" name="scene" id="scene-turtle" aria-controls="view-turtle" checked>
+        <label for="scene-turtle">Sea turtle</label>
+        <input type="radio" name="scene" id="scene-sunflowers" aria-controls="view-sunflowers">
+        <label for="scene-sunflowers">Sunflowers</label>
+        <input type="radio" name="scene" id="scene-field" aria-controls="view-field">
+        <label for="scene-field">Golden field</label>
+        <input type="radio" name="scene" id="scene-forest" aria-controls="view-forest">
+        <label for="scene-forest">Snowy forest</label>
+
+        <figure id="view-turtle">
+          <a class="figure-link" href="media/comparison.webp" aria-label="View the full-size qualitative comparison">
+            <img src="media/comparison.webp" width="2200" height="1818" loading="lazy" decoding="async"
+                 alt="Sea turtle frames comparing FP16 with SmoothQuant, QuaRot, ViDiT-Q, Q-VDiT and TangentQuant at W4A4 and W4A6.">
+          </a>
+          <figcaption>W4A4 and W4A6 with the same prompt, seed, and sampling settings. <a href="media/comparison.webp">Full image</a></figcaption>
+        </figure>
+        <figure id="view-sunflowers">
+          <a class="figure-link" href="media/more_qualitative_1.pdf" target="_blank" rel="noopener" aria-label="Open sunflower comparison (PDF, new tab)">
+            <img src="media/more_qualitative_1.webp" width="1660" height="1370" loading="lazy" decoding="async"
+                 alt="Frames from the sunflower scene comparing FP16 with SmoothQuant, QuaRot, ViDiT-Q, Q-VDiT and TangentQuant at W4A4.">
+          </a>
+          <figcaption>The top row shows FP16. The five rows below show W4A4 outputs. <a href="media/more_qualitative_1.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+        </figure>
+        <figure id="view-field">
+          <a class="figure-link" href="media/more_qualitative_2.pdf" target="_blank" rel="noopener" aria-label="Open golden field comparison (PDF, new tab)">
+            <img src="media/more_qualitative_2.webp" width="1660" height="1370" loading="lazy" decoding="async"
+                 alt="Frames from the golden field scene comparing FP16 with SmoothQuant, QuaRot, ViDiT-Q, Q-VDiT and TangentQuant at W4A4.">
+          </a>
+          <figcaption>The top row shows FP16. The five rows below show W4A4 outputs. <a href="media/more_qualitative_2.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+        </figure>
+        <figure id="view-forest">
+          <a class="figure-link" href="media/more_qualitative_3.pdf" target="_blank" rel="noopener" aria-label="Open snowy forest comparison (PDF, new tab)">
+            <img src="media/more_qualitative_3.webp" width="1660" height="1370" loading="lazy" decoding="async"
+                 alt="Frames from the snowy forest scene comparing FP16 with SmoothQuant, QuaRot, ViDiT-Q, Q-VDiT and TangentQuant at W4A4.">
+          </a>
+          <figcaption>The top row shows FP16. The five rows below show W4A4 outputs. <a href="media/more_qualitative_3.pdf" target="_blank" rel="noopener">Open PDF</a></figcaption>
+        </figure>
+      </div>
 
       <div class="benchmarks">
         <h3>Open-Sora at W4A4</h3>
