@@ -166,8 +166,7 @@ figcaption {
   background: var(--surface);
 }
 
-.section { padding: clamp(42px, 6vw, 76px) 0 0; }
-.results { padding-bottom: clamp(42px, 6vw, 76px); }
+.section { padding: clamp(42px, 6vw, 76px) 0; }
 
 h2 {
   margin: 0 0 22px;
