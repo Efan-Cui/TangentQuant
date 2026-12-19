@@ -166,6 +166,24 @@
         </figure>
       </div>
 
+      <figure class="video-comparison" id="video-comparison">
+        <h3>Video comparison</h3>
+        <div class="video-player">
+          <video controls playsinline preload="none" width="1820" height="1024"
+                 poster="media/comparison-poster.webp" aria-label="Open-Sora video comparison" aria-describedby="video-caption">
+            <source src="media/Media%20Supplement.mp4" type="video/mp4">
+            <a href="media/Media%20Supplement.mp4">Open the comparison video (MP4)</a>
+          </video>
+          <button type="button" class="play-video" aria-label="Play comparison video, 12 seconds" hidden>
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 13 36 24 18 35Z" fill="currentColor"/></svg>
+          </button>
+        </div>
+        <figcaption id="video-caption">
+          Open-Sora 1.0 and 2.0 at W4A6 and W4A4. The first two columns show FP16 and TangentQuant.<br>
+          <a href="media/Media%20Supplement.mp4" download>Download MP4 (12 s, 20.9 MiB)</a>
+        </figcaption>
+      </figure>
+
       <div class="benchmarks">
         <h3>Open-Sora at W4A4</h3>
         <div class="table-scroll">
@@ -213,6 +231,19 @@
   </main>
 
   <script>
+    const video = document.querySelector(".video-player video");
+    const playButton = document.querySelector(".play-video");
+    video.controls = false;
+    playButton.hidden = false;
+    playButton.addEventListener("click", () => {
+      playButton.hidden = true;
+      video.controls = true;
+      video.focus();
+      video.play().catch(() => {
+        // Keep native controls available if playback is interrupted.
+      });
+    });
+
     const copyButton = document.querySelector("#copy-citation");
     const citation = document.querySelector("#bibtex");
     const statusMessage = document.querySelector("#copy-status");
