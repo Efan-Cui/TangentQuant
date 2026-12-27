@@ -109,7 +109,7 @@ h1 {
 
 .resources {
   display: flex;
-  flex-wrap: wrap;
+  white-space: nowrap;
   justify-content: center;
   gap: 8px;
   margin-top: 24px;
@@ -143,25 +143,10 @@ h1 {
 
 a.pill:hover { --pill-background: #171717; }
 
-.upcoming {
-  flex-basis: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px 16px;
-  margin-top: 6px;
+.pill[aria-disabled="true"] {
+  --pill-background: #edf1f6;
   color: var(--muted);
-  font-size: 0.86rem;
 }
-
-.upcoming span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.upcoming span:first-child { font-weight: 600; }
 
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -533,7 +518,18 @@ pre {
 
   .method-stages { grid-template-columns: 1fr; gap: 16px; }
 
-  .upcoming span:first-child { flex-basis: 100%; justify-content: center; }
+  .resources { gap: clamp(4px, 1.4vw, 8px); }
+
+  .resources .pill {
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 7px 4px;
+    border-radius: 12px;
+    font-size: clamp(0.75rem, 3.5vw, 0.9rem);
+    line-height: 1.3;
+  }
 
   th, td { padding: 8px; }
 }
