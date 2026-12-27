@@ -84,12 +84,27 @@ h1 {
 }
 
 .venue {
-  max-width: 740px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
   margin: 13px auto 0;
   color: var(--body);
   font-size: clamp(0.875rem, 2vw, 1rem);
   line-height: 1.45;
   text-wrap: balance;
+}
+
+.oral {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 100px;
+  background: #fff0e6;
+  color: #a4370b;
+  font-size: 0.91rem;
 }
 
 .resources {
@@ -119,13 +134,34 @@ h1 {
   text-decoration: none;
 }
 
-.pill svg {
+.oral svg,
+.resources svg {
   flex: none;
   width: 17px;
   height: 17px;
 }
 
 a.pill:hover { --pill-background: #171717; }
+
+.upcoming {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 16px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.upcoming span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.upcoming span:first-child { font-weight: 600; }
 
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -497,19 +533,7 @@ pre {
 
   .method-stages { grid-template-columns: 1fr; gap: 16px; }
 
-  .resources {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: min(360px, 100%);
-    margin-inline: auto;
-  }
-
-  .resources .pill {
-    min-width: 0;
-    padding-inline: 4px;
-    gap: 5px;
-    font-size: 0.9rem;
-  }
+  .upcoming span:first-child { flex-basis: 100%; justify-content: center; }
 
   th, td { padding: 8px; }
 }
