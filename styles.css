@@ -115,7 +115,6 @@ h1 {
 .icon-definitions { position: absolute; }
 
 .pill {
-  --pill-background: #333;
   display: inline-flex;
   min-width: 102px;
   min-height: 44px;
@@ -125,7 +124,7 @@ h1 {
   padding: 7px 17px;
   border-radius: 100px;
   color: #fff;
-  background: var(--pill-background);
+  background: #333;
   font-size: 0.98rem;
   font-weight: 500;
   text-decoration: none;
@@ -137,12 +136,7 @@ h1 {
   height: 17px;
 }
 
-a.pill:hover { --pill-background: #171717; }
-
-.pill[aria-disabled="true"] {
-  --pill-background: #edf1f6;
-  color: var(--muted);
-}
+a.pill:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 :focus-visible {
   outline: 2px solid var(--accent);
